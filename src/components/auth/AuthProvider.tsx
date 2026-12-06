@@ -165,7 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     document.cookie = `${PREVIEW_COOKIE_NAME}=1; path=/; max-age=86400; SameSite=Lax`;
     setIsPreviewMode(true);
     setProfile(DEMO_PROFILE);
-    router.push("/ecos");
+    router.push("/accueil");
     router.refresh();
   }, [isConfigured, router]);
 

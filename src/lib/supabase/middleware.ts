@@ -33,7 +33,7 @@ export async function updateSession(request: NextRequest) {
 
     if (hasPreviewCookie && pathname === "/auth") {
       const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = "/ecos";
+      redirectUrl.pathname = "/accueil";
       return NextResponse.redirect(redirectUrl);
     }
 

@@ -2,6 +2,7 @@ import {
   FileSearch,
   FolderHeart,
   Glasses,
+  Home,
   Settings,
   Sparkles,
   type LucideIcon,
@@ -10,50 +11,65 @@ import {
 export interface NavItem {
   id: string;
   label: string;
+  shortLabel: string;
   shortDescription: string;
   href: string;
   icon: LucideIcon;
-  accent: "cyan" | "indigo";
+  accent: "cyan" | "bordeaux";
 }
 
 export const MAIN_NAV_ITEMS: NavItem[] = [
   {
-    id: "ecos",
-    label: "Base ECOS & Analyse",
-    shortDescription: "Importation IA et recherche de sujets ECOS",
-    href: "/ecos",
-    icon: FileSearch,
+    id: "accueil",
+    label: "Accueil",
+    shortLabel: "Accueil",
+    shortDescription: "Cockpit interactif VR Simulation Hub",
+    href: "/accueil",
+    icon: Home,
     accent: "cyan",
   },
   {
     id: "vr-production",
     label: "Référentiel & Production VR",
-    shortDescription: "Suivi des scénarios VR à partir des SDD",
+    shortLabel: "Production VR",
+    shortDescription: "Suivi des 356 SDD et pipeline de production VR",
     href: "/vr-production",
     icon: Glasses,
-    accent: "indigo",
+    accent: "cyan",
+  },
+  {
+    id: "ecos",
+    label: "Base ECOS & Analyse",
+    shortLabel: "Base ECOS",
+    shortDescription: "Importation IA et structuration de sujets ECOS",
+    href: "/ecos",
+    icon: FileSearch,
+    accent: "cyan",
   },
   {
     id: "prompts",
     label: "Promptothèque IA",
-    shortDescription: "Bibliothèque et test de prompts pédagogiques",
+    shortLabel: "Promptothèque",
+    shortDescription: "Bibliothèque et testeur en direct Google Gemini",
     href: "/prompts",
     icon: Sparkles,
-    accent: "cyan",
+    accent: "bordeaux",
   },
   {
     id: "mediatheque",
     label: "Médiathèque Clinique",
-    shortDescription: "Explorateur de dossiers d'examens médicaux",
+    shortLabel: "Médiathèque",
+    shortDescription: "Examens cliniques WebP et visionneuse plein écran",
     href: "/mediatheque",
     icon: FolderHeart,
-    accent: "indigo",
+    accent: "cyan",
   },
 ];
 
 export const SETTINGS_NAV_ITEM: NavItem = {
   id: "parametres",
   label: "Paramètres",
+  shortLabel: "Paramètres",
   shortDescription: "Clé API Google Gemini, compte & configuration",
   href: "/parametres",
   icon: Settings,

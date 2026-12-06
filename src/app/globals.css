@@ -41,6 +41,42 @@
     background-image: radial-gradient(rgba(56, 189, 248, 0.16) 1px, transparent 1px);
     background-size: 24px 24px;
   }
+
+  .animate-hud-spin-slow {
+    animation: hud-spin 28s linear infinite;
+  }
+
+  .animate-hud-spin-reverse {
+    animation: hud-spin 20s linear infinite reverse;
+  }
+
+  .animate-hud-pulse-ring {
+    animation: hud-pulse-ring 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+}
+
+@keyframes hud-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes hud-pulse-ring {
+  0% {
+    transform: scale(0.98);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.06);
+    opacity: 0.18;
+  }
+  100% {
+    transform: scale(1.08);
+    opacity: 0;
+  }
 }
 
 @media print {

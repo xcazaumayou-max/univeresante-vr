@@ -85,7 +85,7 @@ function AuthPageContent() {
 
   const redirectTo = useMemo(() => {
     const raw = searchParams.get("redirectTo");
-    return raw && raw.startsWith("/") ? raw : "/ecos";
+    return raw && raw.startsWith("/") ? raw : "/accueil";
   }, [searchParams]);
 
   const callbackError = searchParams.get("error");
