@@ -153,7 +153,7 @@ function CockpitOrb({ orb }: { orb: CockpitOrbConfig }) {
 
 export default function AccueilCockpitPage() {
   return (
-    <div className="relative flex min-h-[calc(100vh-69px)] w-full flex-col items-center justify-center overflow-hidden bg-[#02060D] px-4 py-8 sm:px-6 lg:px-8">
+    <div className="relative flex min-h-[calc(100vh-67px)] w-full flex-col items-center justify-center overflow-hidden bg-[#02060D] px-4 py-8 sm:px-6 lg:px-8">
       {/* =====================================================================
           COUCHE 1 : Fond spatial / médical profond + rétroéclairage radial
       ===================================================================== */}

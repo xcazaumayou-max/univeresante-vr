@@ -3,15 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  LogOut,
-  Menu,
-  Settings,
-  Sparkles,
-  Wifi,
-  X,
-} from "lucide-react";
-import { Logo } from "@/components/brand/Logo";
+import { LogOut, Menu, Settings, X } from "lucide-react";
 import { MAIN_NAV_ITEMS, SETTINGS_NAV_ITEM } from "@/lib/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useGeminiSettings } from "@/lib/gemini/settings";
@@ -38,77 +30,69 @@ export function TopNavbar() {
     user?.email?.split("@")[0] ||
     (isPreviewMode ? "Dr. Camille Laurent" : "Utilisateur");
 
+  const apiStatusTitle = !geminiHydrated
+    ? "Vérification du statut API…"
+    : isGeminiConfigured
+    ? `API Gemini connectée (${settings.model}) · ${
+        supabaseConfigured && !isPreviewMode ? "Supabase actif" : "Aperçu local"
+      }`
+    : "Clé API Gemini non configurée — ouvrir Paramètres";
+
   return (
-    <header className="no-print sticky top-0 z-40 w-full bg-[#0B1E36]/95 text-white backdrop-blur-xl border-b border-[#00A3E0]/30 shadow-[0_6px_30px_rgba(0,163,224,0.14)]">
-      {/* Liseré lumineux supérieur institutionnel très fin */}
+    <header className="no-print sticky top-0 z-40 w-full bg-[#0B1E36]/95 text-white backdrop-blur-xl border-b border-[#00A3E0]/30 shadow-[0_6px_28px_rgba(0,163,224,0.14)]">
+      {/* Liseré lumineux supérieur fin */}
       <div className="h-[2px] w-full bg-gradient-to-r from-[#8B0E3E] via-[#00A3E0] to-[#38BDF8]" />
 
-      <div className="mx-auto flex h-[66px] w-full max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-        {/* GAUCHE : Logo compact UNIVEReSANTE + VR Simulation Hub */}
+      {/* Conteneur principal compact : aucune barre de défilement horizontale */}
+      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-2 px-4 overflow-hidden">
+        {/* GAUCHE : Logo compact UNIVEReSANTE sur une seule ligne */}
         <Link
           href="/accueil"
           onClick={() => setMobileMenuOpen(false)}
-          className="shrink-0 transition hover:opacity-95 focus:outline-none"
+          className="flex shrink-0 items-center gap-2 select-none transition hover:opacity-95 focus:outline-none"
         >
-          <Logo variant="dark" size="sm" subtitle="VR Simulation Hub" />
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#00A3E0] via-[#0284C7] to-[#0B1E36] ring-1 ring-[#38BDF8]/45 shadow-glow">
+            <svg
+              viewBox="0 0 36 36"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              className="h-5 w-5 text-white"
+              aria-hidden="true"
+            >
+              <rect
+                x="4"
+                y="10"
+                width="28"
+                height="16"
+                rx="6"
+                stroke="currentColor"
+                strokeWidth="2.2"
+              />
+              <path
+                d="M9 18H13.2L15.2 14L17.8 22L20.1 16.5L21.8 18H27"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <circle cx="18" cy="6.2" r="1.6" fill="#38BDF8" />
+            </svg>
+          </span>
+
+          <span className="whitespace-nowrap font-display text-sm sm:text-base font-semibold tracking-tight">
+            <span className="text-white">UNIVER</span>
+            <span className="font-normal italic text-[#38BDF8]">e</span>
+            <span className="text-[#00A3E0]">SANTE</span>
+            <span className="ml-1 rounded bg-[#00A3E0]/20 px-1 py-0.5 text-[10px] font-bold tracking-wider text-[#38BDF8] ring-1 ring-[#00A3E0]/40">
+              VR
+            </span>
+          </span>
         </Link>
 
-        {/* CENTRE : Onglets horizontaux de navigation */}
+        {/* CENTRE : 5 onglets compacts en une seule ligne (md et +) */}
         <nav
           aria-label="Navigation principale"
-          className="hidden xl:flex h-full items-center gap-1"
-        >
-          {MAIN_NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const isActive =
-              pathname === item.href || pathname.startsWith(`${item.href}/`);
-
-            return (
-              <Link
-                key={item.id}
-                href={item.href}
-                className={cn(
-                  "group relative flex h-full items-center gap-2 px-3.5 text-[13px] font-medium transition-colors",
-                  isActive
-                    ? "text-white font-semibold"
-                    : "text-slate-300/85 hover:text-white"
-                )}
-              >
-                <span
-                  className={cn(
-                    "flex items-center gap-2 rounded-lg px-2.5 py-1.5 transition-all",
-                    isActive
-                      ? "bg-[#00A3E0]/15 text-white ring-1 ring-[#00A3E0]/35"
-                      : "group-hover:bg-white/[0.06]"
-                  )}
-                >
-                  <Icon
-                    className={cn(
-                      "h-4 w-4 shrink-0 transition-colors",
-                      isActive
-                        ? "text-[#38BDF8]"
-                        : "text-slate-400 group-hover:text-[#38BDF8]"
-                    )}
-                  />
-                  <span className="whitespace-nowrap">{item.label}</span>
-                </span>
-
-                {/* Soulignement lumineux cyan électrique sur l'onglet actif */}
-                {isActive && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-0 left-3 right-3 h-[3px] rounded-t-full bg-gradient-to-r from-[#00A3E0] via-[#38BDF8] to-[#00A3E0] shadow-[0_0_12px_rgba(0,163,224,0.95)]"
-                  />
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Version compacte Tablette / Laptop moyen (lg -> xl) */}
-        <nav
-          aria-label="Navigation principale compacte"
-          className="hidden lg:flex xl:hidden h-full items-center gap-0.5"
+          className="hidden md:flex h-full min-w-0 items-center gap-1 lg:gap-1.5"
         >
           {MAIN_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -121,35 +105,34 @@ export function TopNavbar() {
                 href={item.href}
                 title={item.label}
                 className={cn(
-                  "group relative flex h-full items-center px-2.5 text-xs font-medium transition-colors",
-                  isActive
-                    ? "text-white font-semibold"
-                    : "text-slate-300/85 hover:text-white"
+                  "group relative flex h-full shrink-0 items-center",
+                  isActive ? "text-white" : "text-slate-300/85 hover:text-white"
                 )}
               >
                 <span
                   className={cn(
-                    "flex items-center gap-1.5 rounded-lg px-2 py-1.5 transition-all",
+                    "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 lg:px-3 py-1.5 text-xs font-medium tracking-tight transition-all",
                     isActive
-                      ? "bg-[#00A3E0]/15 text-white ring-1 ring-[#00A3E0]/35"
+                      ? "bg-[#00A3E0]/15 font-semibold text-white ring-1 ring-[#00A3E0]/40"
                       : "group-hover:bg-white/[0.06]"
                   )}
                 >
                   <Icon
                     className={cn(
-                      "h-3.5 w-3.5 shrink-0",
+                      "h-4 w-4 shrink-0 transition-colors",
                       isActive
                         ? "text-[#38BDF8]"
                         : "text-slate-400 group-hover:text-[#38BDF8]"
                     )}
                   />
-                  <span className="whitespace-nowrap">{item.shortLabel}</span>
+                  <span>{item.shortLabel}</span>
                 </span>
 
+                {/* Soulignement lumineux cyan électrique sur l'onglet actif */}
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute bottom-0 left-2 right-2 h-[3px] rounded-t-full bg-gradient-to-r from-[#00A3E0] via-[#38BDF8] to-[#00A3E0] shadow-[0_0_12px_rgba(0,163,224,0.95)]"
+                    className="absolute bottom-0 left-2 right-2 h-[2.5px] rounded-t-full bg-gradient-to-r from-[#00A3E0] via-[#38BDF8] to-[#00A3E0] shadow-[0_0_10px_rgba(0,163,224,0.95)]"
                   />
                 )}
               </Link>
@@ -157,104 +140,64 @@ export function TopNavbar() {
           })}
         </nav>
 
-        {/* DROITE : Statut API / Connexion + Bouton Paramètres + Session */}
-        <div className="flex shrink-0 items-center gap-2">
-          {/* Statut API Gemini & Connexion Supabase */}
-          {geminiHydrated && (
-            <Link
-              href="/parametres"
-              title={
-                isGeminiConfigured
-                  ? `API Gemini connectée (${settings.model}) · ${
-                      supabaseConfigured ? "Supabase actif" : "Mode aperçu"
-                    }`
-                  : "Clé API Gemini non configurée — cliquez pour paramétrer"
-              }
-              className={cn(
-                "hidden sm:inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition",
-                isGeminiConfigured
-                  ? "border-[#00A3E0]/40 bg-[#00A3E0]/12 text-[#38BDF8] hover:bg-[#00A3E0]/20"
-                  : "border-[#8B0E3E]/60 bg-[#8B0E3E]/25 text-rose-200 hover:bg-[#8B0E3E]/40"
-              )}
-            >
-              <span
-                className={cn(
-                  "h-2 w-2 rounded-full",
-                  isGeminiConfigured
-                    ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]"
-                    : "bg-amber-400"
-                )}
-              />
-              <Sparkles className="h-3 w-3 hidden md:inline" />
-              <span className="hidden 2xl:inline">
-                {isGeminiConfigured ? "API Gemini OK" : "Clé Gemini"}
-              </span>
-              <span className="2xl:hidden">
-                {isGeminiConfigured ? "API OK" : "API"}
-              </span>
-            </Link>
-          )}
-
-          {/* Indicateur connexion Supabase / Aperçu local */}
-          <span
-            title={
-              isPreviewMode || !supabaseConfigured
-                ? "Mode aperçu local"
-                : "Connecté à Supabase"
-            }
-            className={cn(
-              "hidden md:inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold",
-              isPreviewMode || !supabaseConfigured
-                ? "border-amber-400/35 bg-amber-500/15 text-amber-200"
-                : "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
-            )}
+        {/* DROITE : Indicateur API compact + Bouton iconique Paramètres + Session */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {/* Pastille discrète statut API / Connexion */}
+          <Link
+            href={SETTINGS_NAV_ITEM.href}
+            title={apiStatusTitle}
+            aria-label={apiStatusTitle}
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#122B4A]/70 px-2 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-[#00A3E0]/50 hover:text-white"
           >
-            <Wifi className="h-3 w-3" />
-            <span className="hidden 2xl:inline">
-              {isPreviewMode || !supabaseConfigured ? "Aperçu" : "Cloud"}
+            <span
+              className={cn(
+                "h-2 w-2 rounded-full",
+                geminiHydrated && isGeminiConfigured
+                  ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]"
+                  : "bg-amber-400"
+              )}
+            />
+            <span className="hidden lg:inline whitespace-nowrap text-[11px]">
+              {geminiHydrated && isGeminiConfigured ? "API" : "API"}
             </span>
-          </span>
+          </Link>
 
-          {/* Bouton Paramètres */}
+          {/* Bouton iconique compact Paramètres */}
           <Link
             href={SETTINGS_NAV_ITEM.href}
             onClick={() => setMobileMenuOpen(false)}
+            title="Paramètres"
+            aria-label="Paramètres"
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition",
+              "relative inline-flex items-center justify-center rounded-lg border p-2 transition",
               isSettingsActive
-                ? "border-[#00A3E0] bg-[#00A3E0]/20 text-white shadow-[0_0_14px_rgba(0,163,224,0.35)]"
-                : "border-white/15 bg-[#122B4A]/80 text-slate-200 hover:border-[#00A3E0]/60 hover:bg-[#122B4A] hover:text-white"
+                ? "border-[#00A3E0] bg-[#00A3E0]/20 text-[#38BDF8] shadow-[0_0_12px_rgba(0,163,224,0.4)]"
+                : "border-white/15 bg-[#122B4A]/75 text-slate-200 hover:border-[#00A3E0]/60 hover:bg-[#122B4A] hover:text-[#38BDF8]"
             )}
           >
-            <Settings
-              className={cn(
-                "h-3.5 w-3.5",
-                isSettingsActive ? "text-[#38BDF8]" : "text-slate-300"
-              )}
-            />
-            <span className="hidden sm:inline">Paramètres</span>
+            <Settings className="h-4 w-4" />
+            {geminiHydrated && !isGeminiConfigured && (
+              <span
+                aria-hidden="true"
+                className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#8B0E3E] ring-2 ring-[#0B1E36]"
+              />
+            )}
           </Link>
 
-          {/* Avatar utilisateur & déconnexion rapide */}
-          <div className="hidden sm:flex items-center gap-1.5 rounded-xl border border-white/10 bg-[#122B4A]/65 py-1 pl-1.5 pr-1">
-            <span
-              title={displayName}
-              className="flex h-6 w-6 items-center justify-center rounded-lg bg-gradient-to-br from-[#00A3E0] to-[#0284C7] text-[10px] font-bold text-white"
-            >
-              {getInitials(displayName)}
-            </span>
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              title={isPreviewMode ? "Quitter le mode aperçu" : "Se déconnecter"}
-              aria-label="Se déconnecter"
-              className="rounded-lg p-1 text-slate-300 transition hover:bg-[#8B0E3E]/40 hover:text-white"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          {/* Déconnexion compacte */}
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            title={`${displayName} — ${
+              isPreviewMode ? "Quitter le mode aperçu" : "Se déconnecter"
+            }`}
+            aria-label="Se déconnecter"
+            className="hidden sm:inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#122B4A]/65 p-2 text-slate-300 transition hover:border-[#8B0E3E]/60 hover:bg-[#8B0E3E]/35 hover:text-white"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
 
-          {/* Bouton menu mobile (< lg) */}
+          {/* Bouton menu mobile (< md) */}
           <button
             type="button"
             onClick={() => setMobileMenuOpen((o) => !o)}
@@ -262,12 +205,12 @@ export function TopNavbar() {
               mobileMenuOpen ? "Fermer le menu" : "Ouvrir le menu de navigation"
             }
             aria-expanded={mobileMenuOpen}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#00A3E0]/35 bg-[#122B4A] text-white transition hover:border-[#00A3E0] hover:bg-[#00A3E0]/20 lg:hidden"
+            className="inline-flex items-center justify-center rounded-lg border border-[#00A3E0]/35 bg-[#122B4A] p-2 text-white transition hover:border-[#00A3E0] hover:bg-[#00A3E0]/20 md:hidden"
           >
             {mobileMenuOpen ? (
-              <X className="h-5 w-5" />
+              <X className="h-4 w-4" />
             ) : (
-              <Menu className="h-5 w-5" />
+              <Menu className="h-4 w-4" />
             )}
           </button>
         </div>
@@ -279,9 +222,9 @@ export function TopNavbar() {
         className="pointer-events-none h-[1px] w-full bg-gradient-to-r from-transparent via-[#00A3E0]/75 to-transparent"
       />
 
-      {/* Menu déroulant responsive mobile & tablette */}
+      {/* Menu déroulant mobile (< md) */}
       {mobileMenuOpen && (
-        <div className="border-t border-white/10 bg-[#0B1E36] px-4 py-3 shadow-2xl lg:hidden">
+        <div className="border-t border-white/10 bg-[#0B1E36] px-4 py-3 shadow-2xl md:hidden">
           <nav className="space-y-1">
             {MAIN_NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -293,20 +236,20 @@ export function TopNavbar() {
                   href={item.href}
                   onClick={() => setMobileMenuOpen(false)}
                   className={cn(
-                    "flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition",
+                    "flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition",
                     isActive
                       ? "bg-[#00A3E0]/15 text-white ring-1 ring-[#00A3E0]/45"
                       : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
                   )}
                 >
-                  <span className="flex items-center gap-2.5">
+                  <span className="flex items-center gap-2">
                     <Icon
                       className={cn(
                         "h-4 w-4",
                         isActive ? "text-[#38BDF8]" : "text-slate-400"
                       )}
                     />
-                    {item.label}
+                    {item.shortLabel}
                   </span>
                   {isActive && (
                     <span className="h-2 w-2 rounded-full bg-[#38BDF8] shadow-[0_0_8px_#00A3E0]" />
@@ -318,7 +261,7 @@ export function TopNavbar() {
 
           <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-3">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#00A3E0] to-[#0284C7] text-[11px] font-bold text-white">
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-[#00A3E0] to-[#0284C7] text-[10px] font-bold text-white">
                 {getInitials(displayName)}
               </span>
               <span className="truncate text-xs font-medium text-slate-200">
@@ -331,7 +274,7 @@ export function TopNavbar() {
                 setMobileMenuOpen(false);
                 void signOut();
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:bg-[#8B0E3E]/40 hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:bg-[#8B0E3E]/40 hover:text-white"
             >
               <LogOut className="h-3.5 w-3.5" />
               Déconnexion

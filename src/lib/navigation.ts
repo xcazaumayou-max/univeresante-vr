@@ -31,7 +31,7 @@ export const MAIN_NAV_ITEMS: NavItem[] = [
   {
     id: "vr-production",
     label: "Référentiel & Production VR",
-    shortLabel: "Production VR",
+    shortLabel: "Référentiel & VR",
     shortDescription: "Suivi des 356 SDD et pipeline de production VR",
     href: "/vr-production",
     icon: Glasses,
