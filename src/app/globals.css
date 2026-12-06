@@ -1,0 +1,75 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg-navy: #0b1e36;
+    --bg-navy-elevated: #122b4a;
+    --bg-canvas: #f8fafc;
+    --bg-surface: #ffffff;
+    --border-steel: #cbd5e1;
+    --border-subtle: #e2e8f0;
+    --text-primary: #0b1e36;
+    --accent-cyan: #00a3e0;
+    --accent-sky: #38bdf8;
+    --accent-bordeaux: #8b0e3e;
+  }
+
+  html {
+    background-color: #f8fafc;
+    color: #0b1e36;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #f8fafc;
+    color: #0b1e36;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+@layer utilities {
+  .bg-scientific-grid {
+    background-image: radial-gradient(rgba(11, 30, 54, 0.1) 1px, transparent 1px);
+    background-size: 22px 22px;
+  }
+
+  .bg-navy-grid {
+    background-image: radial-gradient(rgba(56, 189, 248, 0.16) 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0b1e36 !important;
+  }
+
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .lg\:pl-72 {
+    padding-left: 0 !important;
+  }
+
+  @page {
+    size: A4;
+    margin: 14mm;
+  }
+}
