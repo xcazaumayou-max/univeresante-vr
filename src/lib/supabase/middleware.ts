@@ -1,6 +1,6 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { getSupabaseConfig, PREVIEW_COOKIE_NAME } from "./config";
+import { getSupabaseConfig } from "./config";
 
 interface CookieToSet {
   name: string;
@@ -8,9 +8,9 @@ interface CookieToSet {
   options: CookieOptions;
 }
 
-const PUBLIC_PATHS = ["/auth", "/auth/callback"];
+const PUBLIC_PATHS = ["/login", "/auth/callback"];
 
-function isPublicPath(pathname: string) {
+function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.some(
     (path) => pathname === path || pathname.startsWith(`${path}/`)
   );
@@ -20,23 +20,21 @@ export async function updateSession(request: NextRequest) {
   const { url, anonKey, isConfigured } = getSupabaseConfig();
   const pathname = request.nextUrl.pathname;
 
-  // Mode prévisualisation locale si Supabase n'est pas encore configuré dans .env.local
+  // Ancienne URL /auth redirigée proprement vers /login
+  if (pathname === "/auth") {
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    return NextResponse.redirect(loginUrl);
+  }
+
+  // Verrouillage strict : si Supabase n'est pas configuré, aucune route protégée n'est accessible
   if (!isConfigured) {
-    const hasPreviewCookie =
-      request.cookies.get(PREVIEW_COOKIE_NAME)?.value === "1";
-
-    if (!hasPreviewCookie && !isPublicPath(pathname)) {
-      const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = "/auth";
-      return NextResponse.redirect(redirectUrl);
+    if (!isPublicPath(pathname)) {
+      const loginUrl = request.nextUrl.clone();
+      loginUrl.pathname = "/login";
+      loginUrl.search = "";
+      return NextResponse.redirect(loginUrl);
     }
-
-    if (hasPreviewCookie && pathname === "/auth") {
-      const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = "/accueil";
-      return NextResponse.redirect(redirectUrl);
-    }
-
     return NextResponse.next({ request });
   }
 
@@ -63,24 +61,28 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  // Rafraîchit la session Auth via Supabase SSR
+  // Vérification cryptographique de la session active auprès de Supabase Auth
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
+  // Utilisateur non authentifié : blocage total et redirection immédiate vers /login
   if (!user && !isPublicPath(pathname)) {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/auth";
-    if (pathname !== "/") {
-      redirectUrl.searchParams.set("redirectTo", pathname);
+    const loginUrl = request.nextUrl.clone();
+    loginUrl.pathname = "/login";
+    loginUrl.search = "";
+    if (pathname !== "/" && pathname !== "/accueil") {
+      loginUrl.searchParams.set("redirectTo", pathname);
     }
-    return NextResponse.redirect(redirectUrl);
+    return NextResponse.redirect(loginUrl);
   }
 
-  if (user && pathname === "/auth") {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/ecos";
-    return NextResponse.redirect(redirectUrl);
+  // Utilisateur déjà connecté accédant à /login : redirection automatique vers l'accueil '/'
+  if (user && pathname === "/login") {
+    const homeUrl = request.nextUrl.clone();
+    homeUrl.pathname = "/";
+    homeUrl.search = "";
+    return NextResponse.redirect(homeUrl);
   }
 
   return supabaseResponse;

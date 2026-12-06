@@ -184,17 +184,16 @@ export function TopNavbar() {
             )}
           </Link>
 
-          {/* Déconnexion compacte */}
+          {/* Bouton discret Déconnexion (à côté de Paramètres) */}
           <button
             type="button"
             onClick={() => void signOut()}
-            title={`${displayName} — ${
-              isPreviewMode ? "Quitter le mode aperçu" : "Se déconnecter"
-            }`}
-            aria-label="Se déconnecter"
-            className="hidden sm:inline-flex items-center justify-center rounded-lg border border-white/10 bg-[#122B4A]/65 p-2 text-slate-300 transition hover:border-[#8B0E3E]/60 hover:bg-[#8B0E3E]/35 hover:text-white"
+            title={`Déconnexion (${displayName})`}
+            aria-label="Déconnexion"
+            className="hidden sm:inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-white/10 bg-[#122B4A]/65 px-2.5 py-2 text-xs font-medium text-slate-300 transition hover:border-[#8B0E3E]/60 hover:bg-[#8B0E3E]/35 hover:text-white"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-4 w-4 shrink-0" />
+            <span className="hidden xl:inline">Déconnexion</span>
           </button>
 
           {/* Bouton menu mobile (< md) */}

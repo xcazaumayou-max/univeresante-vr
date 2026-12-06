@@ -11,7 +11,7 @@ import React, {
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
-import { getSupabaseConfig, PREVIEW_COOKIE_NAME } from "@/lib/supabase/config";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 import type { Profile } from "@/types/database";
 
 interface AuthContextValue {
@@ -26,26 +26,7 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
 }
 
-const DEMO_PROFILE: Profile = {
-  id: "preview-local-user",
-  email: "dr.demo@univeresante-vr.fr",
-  full_name: "Dr. Camille Laurent",
-  role: "enseignant",
-  institution: "Faculté de Médecine — Mode Aperçu",
-  specialty: "Pédagogie Médicale & Simulation VR",
-  avatar_url: null,
-  created_at: new Date().toISOString(),
-  updated_at: new Date().toISOString(),
-};
-
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
-
-function readPreviewCookie(): boolean {
-  if (typeof document === "undefined") return false;
-  return document.cookie
-    .split("; ")
-    .some((cookie) => cookie === `${PREVIEW_COOKIE_NAME}=1`);
-}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -54,7 +35,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [isPreviewMode, setIsPreviewMode] = useState(false);
+  const isPreviewMode = false;
 
   const fetchProfile = useCallback(async (authUser: User) => {
     const supabase = createClient();
@@ -100,9 +81,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!isConfigured) {
-      const preview = readPreviewCookie();
-      setIsPreviewMode(preview);
-      setProfile(preview ? DEMO_PROFILE : null);
+      setUser(null);
+      setProfile(null);
       setLoading(false);
       return;
     }
@@ -161,37 +141,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [fetchProfile, isConfigured]);
 
   const enterPreviewMode = useCallback(() => {
-    if (isConfigured) return;
-    document.cookie = `${PREVIEW_COOKIE_NAME}=1; path=/; max-age=86400; SameSite=Lax`;
-    setIsPreviewMode(true);
-    setProfile(DEMO_PROFILE);
-    router.push("/accueil");
-    router.refresh();
-  }, [isConfigured, router]);
+    // Accès verrouillé : aucune entrée sans authentification Supabase active
+    router.replace("/login");
+  }, [router]);
 
   const updateLocalProfile = useCallback((partial: Partial<Profile>) => {
     setProfile((prev) => (prev ? { ...prev, ...partial } : prev));
   }, []);
 
   const signOut = useCallback(async () => {
-    if (!isConfigured) {
-      document.cookie = `${PREVIEW_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
-      setIsPreviewMode(false);
-      setProfile(null);
-      router.push("/auth");
-      router.refresh();
-      return;
-    }
-
     const supabase = createClient();
     if (supabase) {
       await supabase.auth.signOut();
     }
     setUser(null);
     setProfile(null);
-    router.push("/auth");
+    router.replace("/login");
     router.refresh();
-  }, [isConfigured, router]);
+  }, [router]);
 
   const value = useMemo<AuthContextValue>(
     () => ({
