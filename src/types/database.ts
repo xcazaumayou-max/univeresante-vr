@@ -1,4 +1,8 @@
-export type UserRole = "admin" | "enseignant" | "concepteur_vr" | "etudiant";
+export type UserRole = "lecteur" | "admin";
+
+export function normalizeUserRole(raw?: string | null): UserRole {
+  return raw === "admin" ? "admin" : "lecteur";
+}
 
 export type VrStatus =
   | "non_selectionne"
@@ -388,8 +392,6 @@ export interface PromptLibraryItem {
 }
 
 export const USER_ROLE_LABELS: Record<UserRole, string> = {
-  admin: "Administrateur",
-  enseignant: "Enseignant / Clinicien",
-  concepteur_vr: "Concepteur Pédagogique VR",
-  etudiant: "Étudiant en Santé",
+  lecteur: "Lecteur (Lecture seule)",
+  admin: "Administrateur (Édition complète)",
 };

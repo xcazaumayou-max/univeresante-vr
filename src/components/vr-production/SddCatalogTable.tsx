@@ -45,6 +45,7 @@ interface SddCatalogTableProps {
   onDelete: (item: EcosSdd) => void;
   onQuickStatusChange: (item: EcosSdd, nextStatus: Exclude<VrStatus, "archive">) => void;
   updatingId: string | null;
+  readOnly?: boolean;
 }
 
 export function SddCatalogTable({
@@ -60,6 +61,7 @@ export function SddCatalogTable({
   onDelete,
   onQuickStatusChange,
   updatingId,
+  readOnly = false,
 }: SddCatalogTableProps) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(25);
@@ -255,28 +257,30 @@ export function SddCatalogTable({
                         <VrStatusBadge status={item.vr_status} compact />
                       </div>
                       <VrStageProgressBar status={item.vr_status} />
-                      <select
-                        aria-label={`Changer l'étape VR de ${item.code}`}
-                        disabled={isUpdating}
-                        value={
-                          item.vr_status === "archive"
-                            ? "non_selectionne"
-                            : item.vr_status
-                        }
-                        onChange={(e) =>
-                          onQuickStatusChange(
-                            item,
-                            e.target.value as Exclude<VrStatus, "archive">
-                          )
-                        }
-                        className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#334155] transition focus:border-[#00A3E0] focus:bg-white focus:outline-none disabled:opacity-50"
-                      >
-                        {VR_PIPELINE_STAGES.map((stage) => (
-                          <option key={stage.id} value={stage.id}>
-                            {stage.step}. {stage.label}
-                          </option>
-                        ))}
-                      </select>
+                      {!readOnly && (
+                        <select
+                          aria-label={`Changer l'étape VR de ${item.code}`}
+                          disabled={isUpdating}
+                          value={
+                            item.vr_status === "archive"
+                              ? "non_selectionne"
+                              : item.vr_status
+                          }
+                          onChange={(e) =>
+                            onQuickStatusChange(
+                              item,
+                              e.target.value as Exclude<VrStatus, "archive">
+                            )
+                          }
+                          className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#334155] transition focus:border-[#00A3E0] focus:bg-white focus:outline-none disabled:opacity-50"
+                        >
+                          {VR_PIPELINE_STAGES.map((stage) => (
+                            <option key={stage.id} value={stage.id}>
+                              {stage.step}. {stage.label}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                   </td>
 
@@ -286,15 +290,21 @@ export function SddCatalogTable({
                     onClick={(e) => e.stopPropagation()}
                   >
                     {item.vr_status === "non_selectionne" ? (
-                      <button
-                        type="button"
-                        disabled={isUpdating}
-                        onClick={() => onClaim(item)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
-                      >
-                        <UserPlus className="h-3.5 w-3.5" />
-                        M&apos;attribuer
-                      </button>
+                      readOnly ? (
+                        <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-500">
+                          À pourvoir
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isUpdating}
+                          onClick={() => onClaim(item)}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
+                        >
+                          <UserPlus className="h-3.5 w-3.5" />
+                          M&apos;attribuer
+                        </button>
+                      )
                     ) : (
                       <div className="flex items-center gap-2">
                         <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0B1E36] to-[#00A3E0] text-[10px] font-bold text-white shadow-sm">
@@ -329,24 +339,28 @@ export function SddCatalogTable({
                       >
                         <Eye className="h-4 w-4" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onEdit(item)}
-                        title="Modifier"
-                        aria-label={`Modifier ${item.code}`}
-                        className="rounded-lg p-1.5 text-[#64748B] transition hover:bg-[#0B1E36]/10 hover:text-[#0B1E36]"
-                      >
-                        <Edit3 className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDelete(item)}
-                        title="Supprimer"
-                        aria-label={`Supprimer ${item.code}`}
-                        className="rounded-lg p-1.5 text-[#64748B] transition hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {!readOnly && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onEdit(item)}
+                            title="Modifier"
+                            aria-label={`Modifier ${item.code}`}
+                            className="rounded-lg p-1.5 text-[#64748B] transition hover:bg-[#0B1E36]/10 hover:text-[#0B1E36]"
+                          >
+                            <Edit3 className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDelete(item)}
+                            title="Supprimer"
+                            aria-label={`Supprimer ${item.code}`}
+                            className="rounded-lg p-1.5 text-[#64748B] transition hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>

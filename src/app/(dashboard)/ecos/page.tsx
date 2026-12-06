@@ -51,7 +51,8 @@ import { EcosCasesLibrary } from "@/components/ecos/EcosCasesLibrary";
 import { cn } from "@/lib/utils";
 
 export default function EcosPage() {
-  const { user, profile, supabaseConfigured, isPreviewMode } = useAuth();
+  const { user, profile, isAdmin, supabaseConfigured, isPreviewMode } =
+    useAuth();
   const { settings: geminiSettings } = useGeminiSettings();
 
   // Données de la base ECOS
@@ -199,6 +200,7 @@ export default function EcosPage() {
 
   // Flux 1 : Analyse d'un fichier déposé (.pdf / .docx / .pptx) — mono ou multi-stations
   const handleSelectFile = async (file: File) => {
+    if (!isAdmin) return;
     setAnalysisError(null);
     setCreatedVrLink(null);
     setExtractionInfo(null);
@@ -238,6 +240,7 @@ export default function EcosPage() {
 
   // Flux 2 : Analyse d'un texte brut collé (mono ou multi-stations)
   const handleAnalyzeRawText = async (rawText: string) => {
+    if (!isAdmin) return;
     setAnalysisError(null);
     setCreatedVrLink(null);
     setExtractionInfo({
@@ -277,6 +280,7 @@ export default function EcosPage() {
 
   // Flux 3 : Charger un exemple multi-stations (2 cas ECOS) pour tester l'éditeur & le batch insert
   const handleLoadDemo = () => {
+    if (!isAdmin) return;
     setAnalysisError(null);
     setCreatedVrLink(null);
     setExtractionInfo(null);
@@ -289,6 +293,7 @@ export default function EcosPage() {
   };
 
   const handleUpdateActiveDraft = (updated: StructuredEcosDraft) => {
+    if (!isAdmin) return;
     setDrafts((prev) =>
       prev.map((item, idx) => (idx === activeDraftIndex ? updated : item))
     );
@@ -311,6 +316,7 @@ export default function EcosPage() {
 
   // Enregistrement EN LOT (batch insert) de tous les cas sélectionnés dans `public.ecos_cases`
   const handleBatchSaveSelected = async () => {
+    if (!isAdmin) return;
     const selectedEntries = drafts
       .map((draft, idx) => ({
         draft,
@@ -498,7 +504,7 @@ export default function EcosPage() {
 
   // Sauvegarde individuelle de la fiche active dans `public.ecos_cases`
   const handleSaveSingleActive = async () => {
-    if (!activeDraft) return;
+    if (!isAdmin || !activeDraft) return;
     setSavingCase(true);
 
     try {
@@ -609,7 +615,7 @@ export default function EcosPage() {
 
   // Passerelle 1-clic : Créer un scénario VR dans `public.ecos_sdd` à partir de la fiche active
   const handleCreateVrScenario = async () => {
-    if (!activeDraft) return;
+    if (!isAdmin || !activeDraft) return;
 
     if (!activeDraft.sdd_number) {
       showToast(
@@ -782,7 +788,7 @@ export default function EcosPage() {
 
   // Suppression d'un cas ECOS
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!isAdmin || !deleteTarget) return;
     const target = deleteTarget;
     setDeleting(true);
 
@@ -850,16 +856,18 @@ export default function EcosPage() {
         </div>
       )}
 
-      {/* Zone de téléversement Drag & Drop (PDF / DOCX / PPTX — mono ou multi-stations) */}
-      <EcosUploadDropzone
-        disabled={isBusy}
-        onSelectFile={(file) => void handleSelectFile(file)}
-        onAnalyzeRawText={(txt) => void handleAnalyzeRawText(txt)}
-        onLoadDemo={handleLoadDemo}
-      />
+      {/* Zone de téléversement Drag & Drop (Admin uniquement) */}
+      {isAdmin && (
+        <EcosUploadDropzone
+          disabled={isBusy}
+          onSelectFile={(file) => void handleSelectFile(file)}
+          onAnalyzeRawText={(txt) => void handleAnalyzeRawText(txt)}
+          onLoadDemo={handleLoadDemo}
+        />
+      )}
 
       {/* Erreur d'extraction ou d'analyse Gemini */}
-      {analysisError && (
+      {isAdmin && analysisError && (
         <div
           role="alert"
           className="no-print flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-700"
@@ -874,16 +882,18 @@ export default function EcosPage() {
         </div>
       )}
 
-      {/* Stepper animé 3 étapes */}
-      <AnalysisStepper
-        stage={analysisStage}
-        extractionInfo={extractionInfo}
-        modelName={ECOS_GEMINI_PRIMARY_MODEL}
-        detectedCount={drafts.length}
-      />
+      {/* Stepper animé 3 étapes (Admin uniquement) */}
+      {isAdmin && (
+        <AnalysisStepper
+          stage={analysisStage}
+          extractionInfo={extractionInfo}
+          modelName={ECOS_GEMINI_PRIMARY_MODEL}
+          detectedCount={drafts.length}
+        />
+      )}
 
-      {/* Panneau récapitulatif multi-cas avec cases à cocher & enregistrement en lot */}
-      {isBatchReviewSession && drafts.length > 0 && (
+      {/* Panneau récapitulatif multi-cas avec cases à cocher & enregistrement en lot (Admin uniquement) */}
+      {isAdmin && isBatchReviewSession && drafts.length > 0 && (
         <MultiEcosReviewPanel
           drafts={drafts}
           activeIndex={activeDraftIndex}
@@ -901,7 +911,7 @@ export default function EcosPage() {
       )}
 
       {/* Bannière de confirmation après création d'un scénario VR */}
-      {createdVrLink && (
+      {isAdmin && createdVrLink && (
         <div className="no-print flex flex-col gap-3 rounded-2xl border border-[#00A3E0]/30 bg-gradient-to-r from-[#EEF9FE] via-white to-[#FDF2F6]/60 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5 text-xs font-semibold text-[#0B1E36]">
             <CheckCircle2 className="h-4 w-4 text-emerald-500" />
@@ -924,6 +934,7 @@ export default function EcosPage() {
       {activeDraft && (
         <EcosCaseEditor
           draft={activeDraft}
+          readOnly={!isAdmin}
           onChange={handleUpdateActiveDraft}
           onSaveToDatabase={handleSaveSingleActive}
           onCreateVrScenario={handleCreateVrScenario}
@@ -937,6 +948,7 @@ export default function EcosPage() {
       <EcosCasesLibrary
         cases={cases}
         loading={loadingCases}
+        readOnly={!isAdmin}
         getCreatorName={getCreatorName}
         onOpenCase={(draft) => {
           setDrafts([draft]);
@@ -947,11 +959,13 @@ export default function EcosPage() {
           setCreatedVrLink(null);
           window.scrollTo({ top: 0, behavior: "smooth" });
         }}
-        onDeleteCase={(c) => setDeleteTarget(c)}
+        onDeleteCase={(c) => {
+          if (isAdmin) setDeleteTarget(c);
+        }}
       />
 
-      {/* Dialog de confirmation de suppression */}
-      {deleteTarget && (
+      {/* Dialog de confirmation de suppression (Admin uniquement) */}
+      {isAdmin && deleteTarget && (
         <div
           className="no-print fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"

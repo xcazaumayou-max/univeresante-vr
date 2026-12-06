@@ -145,7 +145,8 @@ function buildPreviewSamples(): EcosSdd[] {
 }
 
 export default function VrProductionPage() {
-  const { user, profile, supabaseConfigured, isPreviewMode } = useAuth();
+  const { user, profile, isAdmin, supabaseConfigured, isPreviewMode } =
+    useAuth();
 
   // Données principales
   const [items, setItems] = useState<EcosSdd[]>([]);
@@ -546,6 +547,9 @@ export default function VrProductionPage() {
     payload: SddFormPayload,
     editingId?: string
   ): Promise<string | null> => {
+    if (!isAdmin) {
+      return "Action réservée aux administrateurs (Mode Consultation actif).";
+    }
     // Double garde-fou anti-doublon côté page avant écriture
     const otherActiveScenarios = items.filter(
       (row) =>
@@ -749,7 +753,7 @@ export default function VrProductionPage() {
     item: EcosSdd,
     nextStatus: Exclude<VrStatus, "archive">
   ) => {
-    if (item.vr_status === nextStatus) return;
+    if (!isAdmin || item.vr_status === nextStatus) return;
 
     const previousSnapshot = {
       vr_status: item.vr_status,
@@ -1089,17 +1093,19 @@ export default function VrProductionPage() {
             Exporter CSV
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setEditingItem(null);
-              setModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow"
-          >
-            <Plus className="h-4 w-4" />
-            Nouveau scénario VR
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditingItem(null);
+                setModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow"
+            >
+              <Plus className="h-4 w-4" />
+              Nouveau scénario VR
+            </button>
+          )}
         </div>
       </section>
 
@@ -1415,32 +1421,34 @@ export default function VrProductionPage() {
             de 6 scénarios médicaux R2C pour démarrer immédiatement votre
             pipeline de production VR.
           </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setEditingItem(null);
-                setModalOpen(true);
-              }}
-              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow"
-            >
-              <Plus className="h-4 w-4" />
-              Créer un scénario VR
-            </button>
-            <button
-              type="button"
-              disabled={seeding}
-              onClick={() => void handleImportSamples()}
-              className="inline-flex items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-4 py-2.5 text-xs font-semibold text-[#0B1E36] transition hover:border-[#00A3E0] hover:bg-[#EEF9FE]/60 disabled:opacity-60"
-            >
-              {seeding ? (
-                <Loader2 className="h-4 w-4 animate-spin text-[#00A3E0]" />
-              ) : (
-                <Sparkles className="h-4 w-4 text-[#8B0E3E]" />
-              )}
-              Importer 6 exemples SDD R2C
-            </button>
-          </div>
+          {isAdmin && (
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingItem(null);
+                  setModalOpen(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow"
+              >
+                <Plus className="h-4 w-4" />
+                Créer un scénario VR
+              </button>
+              <button
+                type="button"
+                disabled={seeding}
+                onClick={() => void handleImportSamples()}
+                className="inline-flex items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-4 py-2.5 text-xs font-semibold text-[#0B1E36] transition hover:border-[#00A3E0] hover:bg-[#EEF9FE]/60 disabled:opacity-60"
+              >
+                {seeding ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-[#00A3E0]" />
+                ) : (
+                  <Sparkles className="h-4 w-4 text-[#8B0E3E]" />
+                )}
+                Importer 6 exemples SDD R2C
+              </button>
+            </div>
+          )}
         </div>
       ) : filteredItems.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-[#E2E8F0] bg-white px-6 py-14 text-center shadow-card">
@@ -1471,15 +1479,17 @@ export default function VrProductionPage() {
           onToggleSort={handleToggleSort}
           onSelect={(item) => setSelectedId(item.id)}
           onEdit={(item) => {
+            if (!isAdmin) return;
             setEditingItem(item);
             setModalOpen(true);
           }}
           onClaim={handleClaimScenario}
-          onDelete={(item) => setDeleteTarget(item)}
+          onDelete={(item) => isAdmin && setDeleteTarget(item)}
           onQuickStatusChange={(item, nextStatus) =>
             void handleChangeStage(item, nextStatus)
           }
           updatingId={updatingId}
+          readOnly={!isAdmin}
         />
       ) : (
         <VrKanbanBoard
@@ -1488,6 +1498,7 @@ export default function VrProductionPage() {
           getCreatorName={getCreatorName}
           onSelect={(item) => setSelectedId(item.id)}
           onEdit={(item) => {
+            if (!isAdmin) return;
             setEditingItem(item);
             setModalOpen(true);
           }}
@@ -1496,6 +1507,7 @@ export default function VrProductionPage() {
             void handleChangeStage(item, nextStatus)
           }
           updatingId={updatingId}
+          readOnly={!isAdmin}
         />
       )}
 
@@ -1506,33 +1518,37 @@ export default function VrProductionPage() {
         linkedCases={selectedItem ? linkedCasesBySddId[selectedItem.id] ?? [] : []}
         loadingCases={loading}
         updatingStatus={Boolean(selectedItem && updatingId === selectedItem.id)}
+        readOnly={!isAdmin}
         onClose={() => setSelectedId(null)}
         onEdit={(item) => {
+          if (!isAdmin) return;
           setEditingItem(item);
           setModalOpen(true);
         }}
         onClaim={handleClaimScenario}
-        onDelete={(item) => setDeleteTarget(item)}
+        onDelete={(item) => isAdmin && setDeleteTarget(item)}
         onChangeStatus={(item, nextStatus) =>
           void handleChangeStage(item, nextStatus)
         }
       />
 
-      {/* Modal création / édition */}
-      <SddFormModal
-        open={modalOpen}
-        editingItem={editingItem}
-        existingSddItems={items}
-        currentCreatorName={currentCreatorName}
-        onClose={() => {
-          setModalOpen(false);
-          setEditingItem(null);
-        }}
-        onSubmit={handleSaveScenario}
-      />
+      {/* Modal création / édition (Admin uniquement) */}
+      {isAdmin && (
+        <SddFormModal
+          open={modalOpen}
+          editingItem={editingItem}
+          existingSddItems={items}
+          currentCreatorName={currentCreatorName}
+          onClose={() => {
+            setModalOpen(false);
+            setEditingItem(null);
+          }}
+          onSubmit={handleSaveScenario}
+        />
+      )}
 
-      {/* Dialog de confirmation de suppression */}
-      {deleteTarget && (
+      {/* Dialog de confirmation de suppression (Admin uniquement) */}
+      {isAdmin && deleteTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"

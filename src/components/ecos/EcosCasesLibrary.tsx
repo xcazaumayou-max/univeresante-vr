@@ -29,6 +29,7 @@ import { getInitials } from "@/lib/utils";
 interface EcosCasesLibraryProps {
   cases: EcosCase[];
   loading: boolean;
+  readOnly?: boolean;
   getCreatorName: (c: EcosCase) => string;
   onOpenCase: (draft: StructuredEcosDraft) => void;
   onDeleteCase: (c: EcosCase) => void;
@@ -55,6 +56,7 @@ const DIFFICULTY_BADGE: Record<
 export function EcosCasesLibrary({
   cases,
   loading,
+  readOnly = false,
   getCreatorName,
   onOpenCase,
   onDeleteCase,
@@ -162,7 +164,9 @@ export function EcosCasesLibrary({
               {filteredCases.length !== cases.length ? ` / ${cases.length}` : ""})
             </h3>
             <p className="text-xs text-[#64748B]">
-              Consultez, filtrez, rééditez ou imprimez vos stations ECOS analysées.
+              {readOnly
+                ? "Consultez, filtrez et imprimez les stations ECOS enregistrées (mode lecture seule)."
+                : "Consultez, filtrez, rééditez ou imprimez vos stations ECOS analysées."}
             </p>
           </div>
         </div>
@@ -258,7 +262,9 @@ export function EcosCasesLibrary({
           </h4>
           <p className="mt-1 max-w-md text-xs text-[#64748B]">
             {cases.length === 0
-              ? "Déposez un sujet PDF, Word ou PowerPoint dans la zone ci-dessus (ou cliquez sur « Exemple ECOS ») pour créer votre première fiche."
+              ? readOnly
+                ? "Aucune fiche ECOS n'a encore été publiée par un administrateur."
+                : "Déposez un sujet PDF, Word ou PowerPoint dans la zone ci-dessus (ou cliquez sur « Exemple ECOS ») pour créer votre première fiche."
               : "Essayez d'élargir vos critères de recherche ou réinitialisez les filtres."}
           </p>
         </div>
@@ -297,17 +303,19 @@ export function EcosCasesLibrary({
                       )}
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onDeleteCase(raw);
-                      }}
-                      title="Supprimer ce cas ECOS"
-                      className="rounded-lg p-1.5 text-[#94A3B8] opacity-0 transition group-hover:opacity-100 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {!readOnly && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteCase(raw);
+                        }}
+                        title="Supprimer ce cas ECOS"
+                        className="rounded-lg p-1.5 text-[#94A3B8] opacity-0 transition group-hover:opacity-100 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
 
                   {/* Titre & SDD */}

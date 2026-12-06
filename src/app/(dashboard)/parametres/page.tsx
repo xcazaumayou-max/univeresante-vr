@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -11,11 +11,15 @@ import {
   KeyRound,
   Loader2,
   LogOut,
+  RefreshCw,
   Save,
+  Search,
+  Shield,
   ShieldCheck,
   Sparkles,
   Trash2,
   UserCheck,
+  Users,
   Wifi,
 } from "lucide-react";
 import {
@@ -26,8 +30,20 @@ import {
 } from "@/lib/gemini/settings";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { createClient } from "@/lib/supabase/client";
-import { USER_ROLE_LABELS } from "@/types/database";
-import { cn } from "@/lib/utils";
+import {
+  normalizeUserRole,
+  USER_ROLE_LABELS,
+  type UserRole,
+} from "@/types/database";
+import { cn, getInitials } from "@/lib/utils";
+
+interface ManagedUserRow {
+  id: string;
+  email: string;
+  full_name: string | null;
+  role: UserRole;
+  created_at: string;
+}
 
 export default function ParametresPage() {
   const {
@@ -42,12 +58,24 @@ export default function ParametresPage() {
   const {
     user,
     profile,
+    role,
+    isAdmin,
     supabaseConfigured,
     isPreviewMode,
     refreshProfile,
     updateLocalProfile,
     signOut,
   } = useAuth();
+
+  // État gestion des utilisateurs (Admin uniquement)
+  const [managedUsers, setManagedUsers] = useState<ManagedUserRow[]>([]);
+  const [loadingUsers, setLoadingUsers] = useState(false);
+  const [userSearch, setUserSearch] = useState("");
+  const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
+  const [usersMsg, setUsersMsg] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   // État formulaire Gemini
   const [apiKeyInput, setApiKeyInput] = useState("");
@@ -82,6 +110,113 @@ export default function ParametresPage() {
       setSpecialty(profile.specialty ?? "");
     }
   }, [profile]);
+
+  const fetchManagedUsers = useCallback(async () => {
+    if (!isAdmin || !supabaseConfigured || isPreviewMode) return;
+    const supabase = createClient();
+    if (!supabase) return;
+
+    setLoadingUsers(true);
+    setUsersMsg(null);
+    try {
+      const { data, error } = await supabase
+        .from("profiles")
+        .select("id, email, full_name, role, created_at")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        setUsersMsg({
+          type: "error",
+          text: `Impossible de charger les comptes : ${error.message}`,
+        });
+        return;
+      }
+
+      const rows = (
+        (data as Array<{
+          id: string;
+          email: string;
+          full_name: string | null;
+          role: string | null;
+          created_at: string;
+        }>) ?? []
+      ).map((row) => ({
+        ...row,
+        role: normalizeUserRole(row.role),
+      }));
+
+      setManagedUsers(rows);
+    } finally {
+      setLoadingUsers(false);
+    }
+  }, [isAdmin, supabaseConfigured, isPreviewMode]);
+
+  useEffect(() => {
+    if (isAdmin) {
+      void fetchManagedUsers();
+    }
+  }, [isAdmin, fetchManagedUsers]);
+
+  const handleUpdateUserRole = async (
+    target: ManagedUserRow,
+    nextRole: UserRole
+  ) => {
+    if (!isAdmin || target.role === nextRole) return;
+    if (target.id === user?.id && nextRole !== "admin") {
+      setUsersMsg({
+        type: "error",
+        text: "Sécurité : vous ne pouvez pas rétrograder votre propre session administrateur.",
+      });
+      return;
+    }
+
+    const supabase = createClient();
+    if (!supabase) return;
+
+    setUpdatingUserId(target.id);
+    setUsersMsg(null);
+
+    try {
+      const { error } = await supabase
+        .from("profiles")
+        .update({ role: nextRole })
+        .eq("id", target.id);
+
+      if (error) {
+        setUsersMsg({
+          type: "error",
+          text: `Échec de la mise à jour des droits : ${error.message}`,
+        });
+        return;
+      }
+
+      setManagedUsers((prev) =>
+        prev.map((u) => (u.id === target.id ? { ...u, role: nextRole } : u))
+      );
+      setUsersMsg({
+        type: "success",
+        text: `Droits mis à jour pour ${target.email} → ${USER_ROLE_LABELS[nextRole]}.`,
+      });
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const filteredManagedUsers = useMemo(() => {
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return managedUsers;
+    return managedUsers.filter(
+      (u) =>
+        u.email.toLowerCase().includes(q) ||
+        (u.full_name ?? "").toLowerCase().includes(q) ||
+        USER_ROLE_LABELS[u.role].toLowerCase().includes(q)
+    );
+  }, [managedUsers, userSearch]);
+
+  const adminCount = useMemo(
+    () => managedUsers.filter((u) => u.role === "admin").length,
+    [managedUsers]
+  );
 
   const handleSaveGemini = (e: React.FormEvent) => {
     e.preventDefault();
@@ -413,6 +548,209 @@ export default function ParametresPage() {
         </form>
       </section>
 
+      {/* SECTION ADMIN UNIQUEMENT : Gestion des utilisateurs & Droits d'accès (RBAC) */}
+      {isAdmin && (
+        <section className="rounded-2xl border border-[#00A3E0]/30 bg-white p-6 sm:p-7 shadow-soft">
+          <div className="flex flex-col gap-4 border-b border-[#E2E8F0] pb-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#0B1E36] to-[#00A3E0] text-white shadow-sm">
+                <Users className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-lg font-bold text-[#0B1E36]">
+                    Gestion des utilisateurs &amp; Droits d&apos;accès
+                  </h2>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF9FE] px-2.5 py-0.5 text-[11px] font-semibold text-[#0369A1] ring-1 ring-[#00A3E0]/25">
+                    <Shield className="h-3 w-3 text-[#00A3E0]" />
+                    Admin uniquement
+                  </span>
+                </div>
+                <p className="mt-1 text-xs sm:text-sm text-[#64748B]">
+                  Attribuez en un clic le statut{" "}
+                  <strong className="font-semibold text-[#0B1E36]">
+                    Lecteur (Lecture seule)
+                  </strong>{" "}
+                  ou{" "}
+                  <strong className="font-semibold text-[#0B1E36]">
+                    Administrateur (Édition complète)
+                  </strong>{" "}
+                  aux comptes inscrits sur la plateforme.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#0B1E36] ring-1 ring-[#E2E8F0]">
+                {managedUsers.length} compte{managedUsers.length > 1 ? "s" : ""}{" "}
+                · {adminCount} admin{adminCount > 1 ? "s" : ""}
+              </span>
+              <button
+                type="button"
+                disabled={loadingUsers}
+                onClick={() => void fetchManagedUsers()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1E36] transition hover:border-[#00A3E0] hover:bg-[#EEF9FE]/50 disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={cn(
+                    "h-3.5 w-3.5 text-[#00A3E0]",
+                    loadingUsers && "animate-spin"
+                  )}
+                />
+                Actualiser
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-5 space-y-4">
+            {/* Recherche rapide */}
+            <div className="relative max-w-md">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+              <input
+                type="text"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder="Filtrer par email, nom ou rôle…"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 pl-10 pr-3 text-xs sm:text-sm text-[#0B1E36] placeholder:text-[#94A3B8] focus:border-[#00A3E0] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A3E0]/20"
+              />
+            </div>
+
+            {usersMsg && (
+              <div
+                role={usersMsg.type === "success" ? "status" : "alert"}
+                className={cn(
+                  "flex items-start gap-2 rounded-xl border px-4 py-3 text-xs",
+                  usersMsg.type === "success"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                    : "border-red-200 bg-red-50 text-red-700"
+                )}
+              >
+                {usersMsg.type === "success" ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                ) : (
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+                )}
+                <span>{usersMsg.text}</span>
+              </div>
+            )}
+
+            {loadingUsers && managedUsers.length === 0 ? (
+              <div className="flex items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-10 text-xs text-[#64748B]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#00A3E0]" />
+                Chargement de la liste des utilisateurs…
+              </div>
+            ) : filteredManagedUsers.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] py-8 text-center text-xs text-[#64748B]">
+                Aucun compte utilisateur ne correspond à votre recherche.
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-xl border border-[#E2E8F0]">
+                <div className="divide-y divide-[#E2E8F0]">
+                  {filteredManagedUsers.map((account) => {
+                    const isSelf = account.id === user?.id;
+                    const isUpdating = updatingUserId === account.id;
+                    const displayName =
+                      account.full_name?.trim() ||
+                      account.email.split("@")[0] ||
+                      "Utilisateur";
+                    const createdLabel = account.created_at
+                      ? new Intl.DateTimeFormat("fr-FR", {
+                          dateStyle: "medium",
+                        }).format(new Date(account.created_at))
+                      : "—";
+
+                    return (
+                      <div
+                        key={account.id}
+                        className="flex flex-col gap-3 bg-white px-4 py-3.5 transition hover:bg-[#F8FAFC]/80 md:flex-row md:items-center md:justify-between"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className={cn(
+                              "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white",
+                              account.role === "admin"
+                                ? "bg-gradient-to-br from-[#0B1E36] to-[#00A3E0]"
+                                : "bg-slate-500"
+                            )}
+                          >
+                            {getInitials(displayName)}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="truncate text-sm font-semibold text-[#0B1E36]">
+                                {displayName}
+                              </p>
+                              {isSelf && (
+                                <span className="rounded-full bg-[#0B1E36] px-2 py-0.5 text-[10px] font-semibold text-[#38BDF8]">
+                                  Session active
+                                </span>
+                              )}
+                            </div>
+                            <p className="truncate text-xs text-[#64748B]">
+                              {account.email} · Inscrit le {createdLabel}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Sélecteur 1-clic Lecteur / Administrateur */}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {isUpdating && (
+                            <Loader2 className="h-4 w-4 animate-spin text-[#00A3E0]" />
+                          )}
+                          <div
+                            className="inline-flex rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1"
+                            role="group"
+                            aria-label={`Droits d'accès de ${account.email}`}
+                          >
+                            <button
+                              type="button"
+                              disabled={isUpdating || isSelf}
+                              title={
+                                isSelf
+                                  ? "Vous ne pouvez pas rétrograder votre propre session administrateur"
+                                  : "Définir en lecture seule (Lecteur)"
+                              }
+                              onClick={() =>
+                                void handleUpdateUserRole(account, "lecteur")
+                              }
+                              className={cn(
+                                "rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition",
+                                account.role === "lecteur"
+                                  ? "bg-[#0B1E36] text-white shadow-sm"
+                                  : "text-[#475569] hover:text-[#0B1E36]",
+                                isSelf && "cursor-not-allowed opacity-45"
+                              )}
+                            >
+                              👁️ Lecteur (Lecture seule)
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isUpdating}
+                              title="Accorder les droits d'édition complets (Administrateur)"
+                              onClick={() =>
+                                void handleUpdateUserRole(account, "admin")
+                              }
+                              className={cn(
+                                "rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition",
+                                account.role === "admin"
+                                  ? "bg-gradient-to-r from-[#00A3E0] to-[#0284C7] text-white shadow-sm"
+                                  : "text-[#475569] hover:text-[#0B1E36]"
+                              )}
+                            >
+                              ⚡ Administrateur (Édition complète)
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      )}
+
       {/* SECTION 2 & 3 : Profil utilisateur + Statut Supabase */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         {/* Profil utilisateur */}
@@ -461,11 +799,7 @@ export default function ParametresPage() {
                   id="profileRole"
                   type="text"
                   disabled
-                  value={
-                    profile?.role
-                      ? USER_ROLE_LABELS[profile.role]
-                      : "Enseignant / Clinicien"
-                  }
+                  value={USER_ROLE_LABELS[role]}
                   className="w-full cursor-not-allowed rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-[#64748B]"
                 />
               </div>

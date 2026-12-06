@@ -13,8 +13,15 @@ export function TopNavbar() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const { profile, user, isPreviewMode, supabaseConfigured, signOut } =
-    useAuth();
+  const {
+    profile,
+    user,
+    isAdmin,
+    loading: authLoading,
+    isPreviewMode,
+    supabaseConfigured,
+    signOut,
+  } = useAuth();
   const {
     isConfigured: isGeminiConfigured,
     hydrated: geminiHydrated,
@@ -140,33 +147,35 @@ export function TopNavbar() {
           })}
         </nav>
 
-        {/* DROITE : Indicateur API compact + Bouton iconique Paramètres + Session */}
+        {/* DROITE : Badge Rôle + Paramètres + Déconnexion */}
         <div className="flex shrink-0 items-center gap-1.5">
-          {/* Pastille discrète statut API / Connexion */}
-          <Link
-            href={SETTINGS_NAV_ITEM.href}
-            title={apiStatusTitle}
-            aria-label={apiStatusTitle}
-            className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#122B4A]/70 px-2 py-1.5 text-[11px] font-medium text-slate-200 transition hover:border-[#00A3E0]/50 hover:text-white"
-          >
+          {/* Badge discret du rôle actif (Admin / Consultation) */}
+          {!authLoading && (
             <span
+              title={
+                isAdmin
+                  ? "Statut Administrateur : droits complets d'édition"
+                  : "Statut Lecteur : consultation en lecture seule"
+              }
               className={cn(
-                "h-2 w-2 rounded-full",
-                geminiHydrated && isGeminiConfigured
-                  ? "bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]"
-                  : "bg-amber-400"
+                "hidden sm:inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-tight",
+                isAdmin
+                  ? "border-[#00A3E0]/50 bg-[#00A3E0]/15 text-[#38BDF8] shadow-[0_0_10px_rgba(0,163,224,0.25)]"
+                  : "border-white/15 bg-white/[0.06] text-slate-200"
               )}
-            />
-            <span className="hidden lg:inline whitespace-nowrap text-[11px]">
-              {geminiHydrated && isGeminiConfigured ? "API" : "API"}
+            >
+              <span>{isAdmin ? "⚡" : "👁️"}</span>
+              <span className="hidden lg:inline">
+                {isAdmin ? "Administrateur" : "Mode Consultation"}
+              </span>
             </span>
-          </Link>
+          )}
 
           {/* Bouton iconique compact Paramètres */}
           <Link
             href={SETTINGS_NAV_ITEM.href}
             onClick={() => setMobileMenuOpen(false)}
-            title="Paramètres"
+            title={`Paramètres · ${apiStatusTitle}`}
             aria-label="Paramètres"
             className={cn(
               "relative inline-flex items-center justify-center rounded-lg border p-2 transition",
@@ -176,10 +185,13 @@ export function TopNavbar() {
             )}
           >
             <Settings className="h-4 w-4" />
-            {geminiHydrated && !isGeminiConfigured && (
+            {geminiHydrated && (
               <span
                 aria-hidden="true"
-                className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[#8B0E3E] ring-2 ring-[#0B1E36]"
+                className={cn(
+                  "absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full ring-2 ring-[#0B1E36]",
+                  isGeminiConfigured ? "bg-emerald-400" : "bg-[#8B0E3E]"
+                )}
               />
             )}
           </Link>
@@ -263,9 +275,14 @@ export function TopNavbar() {
               <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-gradient-to-br from-[#00A3E0] to-[#0284C7] text-[10px] font-bold text-white">
                 {getInitials(displayName)}
               </span>
-              <span className="truncate text-xs font-medium text-slate-200">
-                {displayName}
-              </span>
+              <div className="min-w-0">
+                <span className="block truncate text-xs font-medium text-slate-200">
+                  {displayName}
+                </span>
+                <span className="block text-[10px] text-[#38BDF8]">
+                  {isAdmin ? "⚡ Administrateur" : "👁️ Mode Consultation"}
+                </span>
+              </div>
             </div>
             <button
               type="button"

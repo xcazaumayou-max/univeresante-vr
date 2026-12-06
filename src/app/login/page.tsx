@@ -49,6 +49,14 @@ function translateSupabaseAuthError(message: string): string {
   return message;
 }
 
+function resolveLoginIdentifier(rawInput: string): string {
+  const trimmed = rawInput.trim();
+  if (trimmed.toLowerCase() === "admin") {
+    return "admin@univeresante.fr";
+  }
+  return trimmed;
+}
+
 function LoginCockpitContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -103,8 +111,9 @@ function LoginCockpitContent() {
 
     try {
       if (mode === "login") {
+        const resolvedEmail = resolveLoginIdentifier(email);
         const { error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
+          email: resolvedEmail,
           password,
         });
 
@@ -126,7 +135,7 @@ function LoginCockpitContent() {
             emailRedirectTo: `${window.location.origin}/auth/callback`,
             data: {
               full_name: fullName.trim() || email.trim().split("@")[0],
-              role: "enseignant",
+              role: "lecteur",
             },
           },
         });
@@ -366,18 +375,22 @@ function LoginCockpitContent() {
                 htmlFor="login-email"
                 className="mb-1.5 block text-xs font-semibold text-slate-200"
               >
-                Email
+                {mode === "login" ? "Identifiant ou Email" : "Email"}
               </label>
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#38BDF8]/70" />
                 <input
                   id="login-email"
-                  type="email"
+                  type={mode === "login" ? "text" : "email"}
                   required
-                  autoComplete="email"
+                  autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="prenom.nom@uvsq.fr"
+                  placeholder={
+                    mode === "login"
+                      ? "admin ou prenom.nom@uvsq.fr"
+                      : "prenom.nom@uvsq.fr"
+                  }
                   className="w-full rounded-xl border border-white/15 bg-[#040E1D]/75 py-2.5 pl-10 pr-3.5 text-sm text-white placeholder:text-slate-400/70 transition focus:border-[#00A3E0] focus:bg-[#051226] focus:outline-none focus:ring-2 focus:ring-[#00A3E0]/30"
                 />
               </div>

@@ -41,6 +41,7 @@ type EditorTab = "candidat" | "patient" | "grille" | "docimologie";
 
 interface EcosCaseEditorProps {
   draft: StructuredEcosDraft;
+  readOnly?: boolean;
   onChange: (next: StructuredEcosDraft) => void;
   onSaveToDatabase: () => Promise<void>;
   onCreateVrScenario: () => Promise<void>;
@@ -51,6 +52,7 @@ interface EcosCaseEditorProps {
 
 export function EcosCaseEditor({
   draft,
+  readOnly = false,
   onChange,
   onSaveToDatabase,
   onCreateVrScenario,
@@ -58,6 +60,10 @@ export function EcosCaseEditor({
   saving,
   creatingVr,
 }: EcosCaseEditorProps) {
+  const safeChange = (next: StructuredEcosDraft) => {
+    if (readOnly) return;
+    onChange(next);
+  };
   const [activeTab, setActiveTab] = useState<EditorTab>("candidat");
   const [sddQuery, setSddQuery] = useState(
     draft.sdd_number ? `${draft.sdd_code} — ${draft.sdd_title}` : ""
@@ -98,11 +104,12 @@ export function EcosCaseEditor({
   }, [sddQuery]);
 
   const toggleCompetence = (comp: EcosCompetence) => {
+    if (readOnly) return;
     const exists = draft.competences.includes(comp);
     const next = exists
       ? draft.competences.filter((c) => c !== comp)
       : [...draft.competences, comp];
-    onChange({
+    safeChange({
       ...draft,
       competences: next.length > 0 ? next : [comp],
     });
@@ -112,7 +119,8 @@ export function EcosCaseEditor({
     id: string,
     patch: Partial<EcosCriterionItem>
   ) => {
-    onChange({
+    if (readOnly) return;
+    safeChange({
       ...draft,
       examiner_grid: draft.examiner_grid.map((row) =>
         row.id === id ? { ...row, ...patch } : row
@@ -121,6 +129,7 @@ export function EcosCaseEditor({
   };
 
   const addCriterion = () => {
+    if (readOnly) return;
     const newItem: EcosCriterionItem = {
       id: `crit-${Date.now()}`,
       competence: draft.competences[0] ?? "Stratégie diagnostique",
@@ -129,14 +138,15 @@ export function EcosCaseEditor({
       points: 1,
       expected_detail: "",
     };
-    onChange({
+    safeChange({
       ...draft,
       examiner_grid: [...draft.examiner_grid, newItem],
     });
   };
 
   const removeCriterion = (id: string) => {
-    onChange({
+    if (readOnly) return;
+    safeChange({
       ...draft,
       examiner_grid: draft.examiner_grid.filter((row) => row.id !== id),
     });
@@ -172,7 +182,9 @@ export function EcosCaseEditor({
               )}
             </div>
             <h3 className="mt-1.5 font-display text-lg font-bold text-[#0B1E36]">
-              Éditeur de Fiche ECOS — Relecture &amp; Validation
+              {readOnly
+                ? "Consultation de Fiche ECOS (Lecture seule)"
+                : "Éditeur de Fiche ECOS — Relecture & Validation"}
             </h3>
           </div>
 
@@ -186,33 +198,39 @@ export function EcosCaseEditor({
               Exporter en PDF / Impression
             </button>
 
-            <button
-              type="button"
-              disabled={creatingVr}
-              onClick={() => void onCreateVrScenario()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#8B0E3E]/25 bg-[#FDF2F6] px-3.5 py-2 text-xs font-semibold text-[#8B0E3E] transition hover:bg-[#FCE7F0] disabled:opacity-50"
-            >
-              {creatingVr ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Glasses className="h-3.5 w-3.5" />
-              )}
-              Créer un scénario VR à partir de cette fiche
-            </button>
+            {!readOnly && (
+              <>
+                <button
+                  type="button"
+                  disabled={creatingVr}
+                  onClick={() => void onCreateVrScenario()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#8B0E3E]/25 bg-[#FDF2F6] px-3.5 py-2 text-xs font-semibold text-[#8B0E3E] transition hover:bg-[#FCE7F0] disabled:opacity-50"
+                >
+                  {creatingVr ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Glasses className="h-3.5 w-3.5" />
+                  )}
+                  Créer un scénario VR à partir de cette fiche
+                </button>
 
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void onSaveToDatabase()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-60"
-            >
-              {saving ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Save className="h-3.5 w-3.5" />
-              )}
-              {draft.id ? "Mettre à jour la Base ECOS" : "Enregistrer dans la Base ECOS"}
-            </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void onSaveToDatabase()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-60"
+                >
+                  {saving ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Save className="h-3.5 w-3.5" />
+                  )}
+                  {draft.id
+                    ? "Mettre à jour la Base ECOS"
+                    : "Enregistrer dans la Base ECOS"}
+                </button>
+              </>
+            )}
 
             <button
               type="button"
@@ -235,8 +253,9 @@ export function EcosCaseEditor({
               </label>
               <input
                 type="text"
+                readOnly={readOnly}
                 value={draft.title}
-                onChange={(e) => onChange({ ...draft, title: e.target.value })}
+                onChange={(e) => safeChange({ ...draft, title: e.target.value })}
                 className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-sm font-semibold text-[#0B1E36] focus:border-[#00A3E0] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A3E0]/20"
               />
             </div>
@@ -250,12 +269,16 @@ export function EcosCaseEditor({
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
                 <input
                   type="text"
+                  readOnly={readOnly}
                   value={sddQuery}
-                  onFocus={() => setSddDropdownOpen(true)}
+                  onFocus={() => {
+                    if (!readOnly) setSddDropdownOpen(true);
+                  }}
                   onBlur={() =>
                     window.setTimeout(() => setSddDropdownOpen(false), 180)
                   }
                   onChange={(e) => {
+                    if (readOnly) return;
                     setSddQuery(e.target.value);
                     setSddDropdownOpen(true);
                   }}
@@ -264,7 +287,7 @@ export function EcosCaseEditor({
                 />
               </div>
 
-              {sddDropdownOpen && sddSuggestions.length > 0 && (
+              {!readOnly && sddDropdownOpen && sddSuggestions.length > 0 && (
                 <ul className="absolute left-0 right-0 z-30 mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-xl">
                   {sddSuggestions.map((entry) => (
                     <li key={entry.sdd_number}>
@@ -305,9 +328,10 @@ export function EcosCaseEditor({
               </label>
               <input
                 list="ecos-specialty-presets"
+                readOnly={readOnly}
                 value={draft.specialty}
                 onChange={(e) =>
-                  onChange({ ...draft, specialty: e.target.value })
+                  safeChange({ ...draft, specialty: e.target.value })
                 }
                 className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0B1E36] focus:border-[#00A3E0] focus:bg-white focus:outline-none"
               />
@@ -323,14 +347,15 @@ export function EcosCaseEditor({
                 Niveau de difficulté
               </label>
               <select
+                disabled={readOnly}
                 value={draft.difficulty}
                 onChange={(e) =>
-                  onChange({
+                  safeChange({
                     ...draft,
                     difficulty: e.target.value as EcosDifficulty,
                   })
                 }
-                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0B1E36] focus:border-[#00A3E0] focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0B1E36] focus:border-[#00A3E0] focus:bg-white focus:outline-none disabled:cursor-default disabled:opacity-90"
               >
                 <option value="debutant">Débutant (DFGSM3 / DFASM1)</option>
                 <option value="intermediaire">Intermédiaire (DFASM2)</option>
@@ -344,12 +369,13 @@ export function EcosCaseEditor({
               </label>
               <input
                 type="number"
+                readOnly={readOnly}
                 min={5}
                 max={20}
                 value={draft.duration_minutes}
                 onChange={(e) => {
                   const val = Number.parseInt(e.target.value, 10) || 8;
-                  onChange({
+                  safeChange({
                     ...draft,
                     duration_minutes: val,
                     candidate_brief: {
@@ -363,16 +389,22 @@ export function EcosCaseEditor({
             </div>
 
             <div className="flex items-end">
-              <label className="flex w-full cursor-pointer items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-xs font-semibold text-[#0B1E36]">
+              <label
+                className={cn(
+                  "flex w-full items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2 text-xs font-semibold text-[#0B1E36]",
+                  readOnly ? "cursor-default" : "cursor-pointer"
+                )}
+              >
                 <span className="inline-flex items-center gap-1.5">
                   <Glasses className="h-4 w-4 text-[#00A3E0]" />
                   Compatible VR
                 </span>
                 <input
                   type="checkbox"
+                  disabled={readOnly}
                   checked={draft.vr_compatible}
                   onChange={(e) =>
-                    onChange({ ...draft, vr_compatible: e.target.checked })
+                    safeChange({ ...draft, vr_compatible: e.target.checked })
                   }
                   className="h-4 w-4 accent-[#00A3E0]"
                 />
@@ -398,12 +430,14 @@ export function EcosCaseEditor({
                   <button
                     key={comp}
                     type="button"
+                    disabled={readOnly}
                     onClick={() => toggleCompetence(comp)}
                     className={cn(
                       "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-medium transition",
                       selected
                         ? "bg-[#00A3E0] text-white shadow-sm"
-                        : "bg-white text-[#475569] ring-1 ring-[#E2E8F0] hover:text-[#0B1E36]"
+                        : "bg-white text-[#475569] ring-1 ring-[#E2E8F0] hover:text-[#0B1E36]",
+                      readOnly && "cursor-default"
                     )}
                   >
                     {selected && <Check className="h-3 w-3" />}
@@ -472,9 +506,10 @@ export function EcosCaseEditor({
                 </label>
                 <textarea
                   rows={3}
+                  readOnly={readOnly}
                   value={draft.candidate_brief.context}
                   onChange={(e) =>
-                    onChange({
+                    safeChange({
                       ...draft,
                       candidate_brief: {
                         ...draft.candidate_brief,
@@ -492,9 +527,10 @@ export function EcosCaseEditor({
                 </label>
                 <textarea
                   rows={3}
+                  readOnly={readOnly}
                   value={draft.candidate_brief.mission}
                   onChange={(e) =>
-                    onChange({
+                    safeChange({
                       ...draft,
                       candidate_brief: {
                         ...draft.candidate_brief,
@@ -512,9 +548,10 @@ export function EcosCaseEditor({
                 </label>
                 <textarea
                   rows={2}
+                  readOnly={readOnly}
                   value={draft.candidate_brief.do_not}
                   onChange={(e) =>
-                    onChange({
+                    safeChange({
                       ...draft,
                       candidate_brief: {
                         ...draft.candidate_brief,
@@ -536,9 +573,10 @@ export function EcosCaseEditor({
                 </label>
                 <textarea
                   rows={3}
+                  readOnly={readOnly}
                   value={draft.patient_profile.identity}
                   onChange={(e) =>
-                    onChange({
+                    safeChange({
                       ...draft,
                       patient_profile: {
                         ...draft.patient_profile,
@@ -556,9 +594,10 @@ export function EcosCaseEditor({
                 </label>
                 <textarea
                   rows={3}
+                  readOnly={readOnly}
                   value={draft.patient_profile.attitude}
                   onChange={(e) =>
-                    onChange({
+                    safeChange({
                       ...draft,
                       patient_profile: {
                         ...draft.patient_profile,
@@ -576,9 +615,10 @@ export function EcosCaseEditor({
                 </label>
                 <textarea
                   rows={3}
+                  readOnly={readOnly}
                   value={draft.patient_profile.spontaneous_statements}
                   onChange={(e) =>
-                    onChange({
+                    safeChange({
                       ...draft,
                       patient_profile: {
                         ...draft.patient_profile,
@@ -596,9 +636,10 @@ export function EcosCaseEditor({
                 </label>
                 <textarea
                   rows={3}
+                  readOnly={readOnly}
                   value={draft.patient_profile.answers_open_questions}
                   onChange={(e) =>
-                    onChange({
+                    safeChange({
                       ...draft,
                       patient_profile: {
                         ...draft.patient_profile,
@@ -616,9 +657,10 @@ export function EcosCaseEditor({
                 </label>
                 <textarea
                   rows={3}
+                  readOnly={readOnly}
                   value={draft.patient_profile.answers_closed_questions}
                   onChange={(e) =>
-                    onChange({
+                    safeChange({
                       ...draft,
                       patient_profile: {
                         ...draft.patient_profile,
@@ -636,9 +678,10 @@ export function EcosCaseEditor({
                 </label>
                 <textarea
                   rows={2}
+                  readOnly={readOnly}
                   value={draft.patient_profile.clinical_constants}
                   onChange={(e) =>
-                    onChange({
+                    safeChange({
                       ...draft,
                       patient_profile: {
                         ...draft.patient_profile,
@@ -672,14 +715,16 @@ export function EcosCaseEditor({
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={addCriterion}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#00A3E0]/35 bg-[#EEF9FE] px-3 py-1.5 text-xs font-semibold text-[#0369A1] hover:bg-[#DCF3FD]"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Ajouter un critère
-                </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={addCriterion}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#00A3E0]/35 bg-[#EEF9FE] px-3 py-1.5 text-xs font-semibold text-[#0369A1] hover:bg-[#DCF3FD]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Ajouter un critère
+                  </button>
+                )}
               </div>
 
               <div className="space-y-3">
@@ -692,6 +737,7 @@ export function EcosCaseEditor({
                       <div className="lg:col-span-5">
                         <input
                           type="text"
+                          readOnly={readOnly}
                           value={item.criterion}
                           onChange={(e) =>
                             updateCriterion(item.id, {
@@ -705,13 +751,14 @@ export function EcosCaseEditor({
 
                       <div className="lg:col-span-3">
                         <select
+                          disabled={readOnly}
                           value={item.competence}
                           onChange={(e) =>
                             updateCriterion(item.id, {
                               competence: e.target.value as EcosCompetence,
                             })
                           }
-                          className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#334155] focus:border-[#00A3E0] focus:outline-none"
+                          className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#334155] focus:border-[#00A3E0] focus:outline-none disabled:cursor-default disabled:opacity-90"
                         >
                           {ECOS_COMPETENCES.map((c) => (
                             <option key={c} value={c}>
@@ -723,13 +770,14 @@ export function EcosCaseEditor({
 
                       <div className="lg:col-span-2">
                         <select
+                          disabled={readOnly}
                           value={item.type}
                           onChange={(e) =>
                             updateCriterion(item.id, {
                               type: e.target.value as "binaire" | "points",
                             })
                           }
-                          className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#334155] focus:border-[#00A3E0] focus:outline-none"
+                          className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#334155] focus:border-[#00A3E0] focus:outline-none disabled:cursor-default disabled:opacity-90"
                         >
                           <option value="binaire">OUI / NON</option>
                           <option value="points">Points pondérés</option>
@@ -739,6 +787,7 @@ export function EcosCaseEditor({
                       <div className="flex items-center gap-1.5 lg:col-span-2">
                         <input
                           type="number"
+                          readOnly={readOnly}
                           step="0.5"
                           min="0"
                           max="20"
@@ -751,19 +800,22 @@ export function EcosCaseEditor({
                           className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B1E36] focus:border-[#00A3E0] focus:outline-none"
                         />
                         <span className="text-[11px] text-[#64748B]">pts</span>
-                        <button
-                          type="button"
-                          onClick={() => removeCriterion(item.id)}
-                          aria-label="Supprimer ce critère"
-                          className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {!readOnly && (
+                          <button
+                            type="button"
+                            onClick={() => removeCriterion(item.id)}
+                            aria-label="Supprimer ce critère"
+                            className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-red-50 hover:text-red-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
 
                     <input
                       type="text"
+                      readOnly={readOnly}
                       value={item.expected_detail}
                       onChange={(e) =>
                         updateCriterion(item.id, {
@@ -787,9 +839,10 @@ export function EcosCaseEditor({
                 </label>
                 <textarea
                   rows={2}
+                  readOnly={readOnly}
                   value={draft.docimology.summary}
                   onChange={(e) =>
-                    onChange({
+                    safeChange({
                       ...draft,
                       docimology: {
                         ...draft.docimology,
@@ -846,9 +899,10 @@ export function EcosCaseEditor({
                     </label>
                     <input
                       type="text"
+                      readOnly={readOnly}
                       value={draft.docimology.vr_environment_suggestion}
                       onChange={(e) =>
-                        onChange({
+                        safeChange({
                           ...draft,
                           docimology: {
                             ...draft.docimology,
@@ -865,9 +919,10 @@ export function EcosCaseEditor({
                     </label>
                     <input
                       type="text"
+                      readOnly={readOnly}
                       value={draft.docimology.vr_suitability_reason}
                       onChange={(e) =>
-                        onChange({
+                        safeChange({
                           ...draft,
                           docimology: {
                             ...draft.docimology,
@@ -886,9 +941,10 @@ export function EcosCaseEditor({
                   </label>
                   <textarea
                     rows={2}
+                    readOnly={readOnly}
                     value={draft.docimology.vr_pedagogical_objective}
                     onChange={(e) =>
-                      onChange({
+                      safeChange({
                         ...draft,
                         docimology: {
                           ...draft.docimology,
@@ -906,9 +962,10 @@ export function EcosCaseEditor({
                   </label>
                   <textarea
                     rows={2}
+                    readOnly={readOnly}
                     value={draft.docimology.vr_pitch}
                     onChange={(e) =>
-                      onChange({
+                      safeChange({
                         ...draft,
                         docimology: {
                           ...draft.docimology,

@@ -42,7 +42,8 @@ import { normalizeSearchText } from "@/lib/vr-production/sdd-referentiel";
 import { cn } from "@/lib/utils";
 
 export default function MediathequePage() {
-  const { user, profile, supabaseConfigured, isPreviewMode } = useAuth();
+  const { user, profile, isAdmin, supabaseConfigured, isPreviewMode } =
+    useAuth();
 
   const [items, setItems] = useState<ClinicalMediaItem[]>([]);
   const [ecosCases, setEcosCases] = useState<
@@ -186,6 +187,7 @@ export default function MediathequePage() {
   const handleUpload = async (
     submission: MediaUploadSubmission
   ): Promise<boolean> => {
+    if (!isAdmin) return false;
     setUploading(true);
     setUploadProgress(20);
 
@@ -329,6 +331,7 @@ export default function MediathequePage() {
     mediaId: string,
     links: { ecos_case_id: string | null; sdd_id: string | null }
   ) => {
+    if (!isAdmin) return;
     if (isPreviewMode || !supabaseConfigured) {
       setItems((prev) =>
         prev.map((m) => (m.id === mediaId ? { ...m, ...links } : m))
@@ -363,7 +366,7 @@ export default function MediathequePage() {
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!isAdmin || !deleteTarget) return;
     const target = deleteTarget;
     setDeleting(true);
 
@@ -562,13 +565,15 @@ export default function MediathequePage() {
         </div>
       </section>
 
-      {/* Zone Upload Drag & Drop + Aperçu compression WebP + Création de modalités */}
-      <MediaUploadZone
-        uploading={uploading}
-        uploadProgress={uploadProgress}
-        availableModalities={allModalities}
-        onUpload={handleUpload}
-      />
+      {/* Zone Upload Drag & Drop + Aperçu compression WebP (Admin uniquement) */}
+      {isAdmin && (
+        <MediaUploadZone
+          uploading={uploading}
+          uploadProgress={uploadProgress}
+          availableModalities={allModalities}
+          onUpload={handleUpload}
+        />
+      )}
 
       {fetchError && (
         <div
@@ -716,7 +721,9 @@ export default function MediathequePage() {
           </h3>
           <p className="mt-1 max-w-md text-xs text-[#64748B]">
             {items.length === 0
-              ? "Glissez-déposez un ECG, une radiographie, un scanner ou une photo clinique ci-dessus : l'image sera compressée en WebP automatiquement."
+              ? isAdmin
+                ? "Glissez-déposez un ECG, une radiographie, un scanner ou une photo clinique ci-dessus : l'image sera compressée en WebP automatiquement."
+                : "Aucun examen clinique n'a encore été publié par un administrateur."
               : "Modifiez la modalité, la spécialité ou les mots-clés recherchés."}
           </p>
         </div>
@@ -780,17 +787,19 @@ export default function MediathequePage() {
                     >
                       <Maximize2 className="h-3.5 w-3.5" />
                     </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDeleteTarget(item);
-                      }}
-                      title="Supprimer cet examen"
-                      className="rounded-lg bg-[#0B1E36]/85 p-1.5 text-white backdrop-blur-sm hover:bg-[#8B0E3E]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteTarget(item);
+                        }}
+                        title="Supprimer cet examen"
+                        className="rounded-lg bg-[#0B1E36]/85 p-1.5 text-white backdrop-blur-sm hover:bg-[#8B0E3E]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -874,12 +883,13 @@ export default function MediathequePage() {
         item={viewerItem}
         ecosCases={ecosCases}
         vrScenarios={vrScenarios}
+        readOnly={!isAdmin}
         onClose={() => setViewerItem(null)}
         onAssociate={handleAssociate}
       />
 
-      {/* Confirmation suppression */}
-      {deleteTarget && (
+      {/* Confirmation suppression (Admin uniquement) */}
+      {isAdmin && deleteTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"

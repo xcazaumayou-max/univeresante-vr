@@ -12,11 +12,17 @@ import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
-import type { Profile } from "@/types/database";
+import {
+  normalizeUserRole,
+  type Profile,
+  type UserRole,
+} from "@/types/database";
 
 interface AuthContextValue {
   user: User | null;
   profile: Profile | null;
+  role: UserRole;
+  isAdmin: boolean;
   loading: boolean;
   supabaseConfigured: boolean;
   isPreviewMode: boolean;
@@ -48,11 +54,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .maybeSingle();
 
     if (!error && data) {
-      setProfile(data as Profile);
+      const row = data as Profile;
+      setProfile({
+        ...row,
+        role: normalizeUserRole(row.role),
+      });
       return;
     }
 
-    // Fallback si le profil n'est pas encore créé (ex: script SQL non exécuté)
+    // Fallback sécurisé par défaut : rôle strictement 'lecteur' tant que non confirmé admin en base
     setProfile({
       id: authUser.id,
       email: authUser.email ?? "",
@@ -60,9 +70,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         (authUser.user_metadata?.full_name as string | undefined) ??
         authUser.email?.split("@")[0] ??
         "Utilisateur",
-      role:
-        (authUser.user_metadata?.role as Profile["role"] | undefined) ??
-        "enseignant",
+      role: "lecteur",
       institution:
         (authUser.user_metadata?.institution as string | undefined) ?? null,
       specialty:
@@ -141,12 +149,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [fetchProfile, isConfigured]);
 
   const enterPreviewMode = useCallback(() => {
-    // Accès verrouillé : aucune entrée sans authentification Supabase active
     router.replace("/login");
   }, [router]);
 
   const updateLocalProfile = useCallback((partial: Partial<Profile>) => {
-    setProfile((prev) => (prev ? { ...prev, ...partial } : prev));
+    setProfile((prev) =>
+      prev
+        ? {
+            ...prev,
+            ...partial,
+            role: normalizeUserRole(partial.role ?? prev.role),
+          }
+        : prev
+    );
   }, []);
 
   const signOut = useCallback(async () => {
@@ -160,10 +175,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.refresh();
   }, [router]);
 
+  const role: UserRole = normalizeUserRole(profile?.role);
+  const isAdmin = Boolean(user) && role === "admin";
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       profile,
+      role,
+      isAdmin,
       loading,
       supabaseConfigured: isConfigured,
       isPreviewMode,
@@ -175,6 +195,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [
       user,
       profile,
+      role,
+      isAdmin,
       loading,
       isConfigured,
       isPreviewMode,

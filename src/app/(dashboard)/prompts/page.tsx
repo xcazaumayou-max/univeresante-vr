@@ -47,7 +47,8 @@ function buildLocalStarterPrompts(): PromptLibraryItem[] {
 }
 
 export default function PromptsPage() {
-  const { user, profile, supabaseConfigured, isPreviewMode } = useAuth();
+  const { user, profile, isAdmin, supabaseConfigured, isPreviewMode } =
+    useAuth();
 
   const [dbPrompts, setDbPrompts] = useState<PromptLibraryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -236,6 +237,7 @@ export default function PromptsPage() {
     payload: PromptFormPayload,
     editingId?: string
   ): Promise<string | null> => {
+    if (!isAdmin) return "Action réservée aux administrateurs.";
     if (isPreviewMode || !supabaseConfigured) {
       const now = new Date().toISOString();
       if (editingId) {
@@ -324,6 +326,7 @@ export default function PromptsPage() {
   };
 
   const handleSeedStarterPrompts = async () => {
+    if (!isAdmin) return;
     const supabase = createClient();
     if (!supabase) return;
     setSeeding(true);
@@ -358,7 +361,7 @@ export default function PromptsPage() {
   };
 
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!isAdmin || !deleteTarget) return;
     const target = deleteTarget;
     setDeleting(true);
 
@@ -443,35 +446,37 @@ export default function PromptsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {isShowingLocalFallback && !fetchError && (
+        {isAdmin && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            {isShowingLocalFallback && !fetchError && (
+              <button
+                type="button"
+                disabled={seeding}
+                onClick={() => void handleSeedStarterPrompts()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#0B1E36] transition hover:border-[#00A3E0] hover:bg-[#EEF9FE]/50 disabled:opacity-60"
+              >
+                {seeding ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00A3E0]" />
+                ) : (
+                  <Sparkles className="h-3.5 w-3.5 text-[#8B0E3E]" />
+                )}
+                Importer les {STARTER_MEDICAL_PROMPTS.length} prompts dans Supabase
+              </button>
+            )}
+
             <button
               type="button"
-              disabled={seeding}
-              onClick={() => void handleSeedStarterPrompts()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#0B1E36] transition hover:border-[#00A3E0] hover:bg-[#EEF9FE]/50 disabled:opacity-60"
+              onClick={() => {
+                setEditingPrompt(null);
+                setModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow"
             >
-              {seeding ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00A3E0]" />
-              ) : (
-                <Sparkles className="h-3.5 w-3.5 text-[#8B0E3E]" />
-              )}
-              Importer les {STARTER_MEDICAL_PROMPTS.length} prompts dans Supabase
+              <Plus className="h-4 w-4" />
+              Nouveau prompt
             </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setEditingPrompt(null);
-              setModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow"
-          >
-            <Plus className="h-4 w-4" />
-            Nouveau prompt
-          </button>
-        </div>
+          </div>
+        )}
       </section>
 
       {fetchError && (
@@ -625,21 +630,21 @@ export default function PromptsPage() {
         <section className="grid grid-cols-1 gap-5 xl:grid-cols-2">
           {filteredPrompts.map((prompt) => {
             const canManage =
-              isPreviewMode ||
-              !supabaseConfigured ||
-              (Boolean(user?.id) && prompt.created_by === user?.id) ||
-              profile?.role === "admin";
+              isAdmin && !prompt.id.startsWith("starter-prompt-");
 
             return (
               <PromptCard
                 key={prompt.id}
                 prompt={prompt}
-                canManage={canManage && !prompt.id.startsWith("starter-prompt-")}
+                canManage={canManage}
                 onEdit={(p) => {
+                  if (!isAdmin) return;
                   setEditingPrompt(p);
                   setModalOpen(true);
                 }}
-                onDelete={(p) => setDeleteTarget(p)}
+                onDelete={(p) => {
+                  if (isAdmin) setDeleteTarget(p);
+                }}
                 onCopied={(title) =>
                   showToast("success", `Prompt « ${title} » copié dans le presse-papiers !`)
                 }
@@ -649,20 +654,22 @@ export default function PromptsPage() {
         </section>
       )}
 
-      {/* Modal création / édition de prompt */}
-      <PromptFormModal
-        open={modalOpen}
-        editingPrompt={editingPrompt}
-        availableCategories={allCategories}
-        onClose={() => {
-          setModalOpen(false);
-          setEditingPrompt(null);
-        }}
-        onSubmit={handleSavePrompt}
-      />
+      {/* Modal création / édition de prompt (Admin uniquement) */}
+      {isAdmin && (
+        <PromptFormModal
+          open={modalOpen}
+          editingPrompt={editingPrompt}
+          availableCategories={allCategories}
+          onClose={() => {
+            setModalOpen(false);
+            setEditingPrompt(null);
+          }}
+          onSubmit={handleSavePrompt}
+        />
+      )}
 
-      {/* Confirmation suppression */}
-      {deleteTarget && (
+      {/* Confirmation suppression (Admin uniquement) */}
+      {isAdmin && deleteTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"

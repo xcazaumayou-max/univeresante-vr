@@ -23,6 +23,7 @@ interface ClinicalViewerModalProps {
   item: ClinicalMediaItem | null;
   ecosCases: Pick<EcosCase, "id" | "title" | "sdd_codes">[];
   vrScenarios: Pick<EcosSdd, "id" | "code" | "title">[];
+  readOnly?: boolean;
   onClose: () => void;
   onAssociate: (
     mediaId: string,
@@ -34,6 +35,7 @@ export function ClinicalViewerModal({
   item,
   ecosCases,
   vrScenarios,
+  readOnly = false,
   onClose,
   onAssociate,
 }: ClinicalViewerModalProps) {
@@ -104,6 +106,7 @@ export function ClinicalViewerModal({
   };
 
   const handleSaveAssociation = async () => {
+    if (readOnly) return;
     setSavingAssoc(true);
     setAssocSaved(false);
     try {
@@ -320,68 +323,103 @@ export function ClinicalViewerModal({
             )}
           </button>
 
-          {/* Associer à un cas ECOS ou scénario VR */}
-          <div className="space-y-3 rounded-xl border border-white/10 bg-[#122B4A]/70 p-4">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-              <Link2 className="h-4 w-4 text-[#38BDF8]" />
-              Associer à un cas ECOS / scénario VR
-            </div>
+          {/* Associer à un cas ECOS ou scénario VR (Admin : édition ; Lecteur : consultation) */}
+          {!readOnly ? (
+            <div className="space-y-3 rounded-xl border border-white/10 bg-[#122B4A]/70 p-4">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                <Link2 className="h-4 w-4 text-[#38BDF8]" />
+                Associer à un cas ECOS / scénario VR
+              </div>
 
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-[11px] text-slate-300">
-                <FileSearch className="h-3 w-3 text-[#38BDF8]" />
-                Cas ECOS associé
-              </label>
-              <select
-                value={selectedEcosId}
-                onChange={(e) => setSelectedEcosId(e.target.value)}
-                className="w-full rounded-lg border border-white/15 bg-[#0A192F] px-2.5 py-2 text-xs text-white focus:border-[#00A3E0] focus:outline-none"
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-[11px] text-slate-300">
+                  <FileSearch className="h-3 w-3 text-[#38BDF8]" />
+                  Cas ECOS associé
+                </label>
+                <select
+                  value={selectedEcosId}
+                  onChange={(e) => setSelectedEcosId(e.target.value)}
+                  className="w-full rounded-lg border border-white/15 bg-[#0A192F] px-2.5 py-2 text-xs text-white focus:border-[#00A3E0] focus:outline-none"
+                >
+                  <option value="">Aucun cas ECOS lié</option>
+                  {ecosCases.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.sdd_codes?.[0] ? `[${c.sdd_codes[0]}] ` : ""}
+                      {c.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 flex items-center gap-1 text-[11px] text-slate-300">
+                  <Glasses className="h-3 w-3 text-[#F472B6]" />
+                  Scénario VR associé
+                </label>
+                <select
+                  value={selectedVrId}
+                  onChange={(e) => setSelectedVrId(e.target.value)}
+                  className="w-full rounded-lg border border-white/15 bg-[#0A192F] px-2.5 py-2 text-xs text-white focus:border-[#00A3E0] focus:outline-none"
+                >
+                  <option value="">Aucun scénario VR lié</option>
+                  {vrScenarios.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} — {s.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                disabled={savingAssoc}
+                onClick={() => void handleSaveAssociation()}
+                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#00A3E0]/40 bg-[#00A3E0]/15 px-3 py-2 text-xs font-semibold text-[#38BDF8] transition hover:bg-[#00A3E0]/25 disabled:opacity-50"
               >
-                <option value="">Aucun cas ECOS lié</option>
-                {ecosCases.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.sdd_codes?.[0] ? `[${c.sdd_codes[0]}] ` : ""}
-                    {c.title}
-                  </option>
-                ))}
-              </select>
+                {savingAssoc ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : assocSaved ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5" />
+                )}
+                {assocSaved ? "Association enregistrée !" : "Enregistrer l'association"}
+              </button>
             </div>
-
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-[11px] text-slate-300">
-                <Glasses className="h-3 w-3 text-[#F472B6]" />
-                Scénario VR associé
-              </label>
-              <select
-                value={selectedVrId}
-                onChange={(e) => setSelectedVrId(e.target.value)}
-                className="w-full rounded-lg border border-white/15 bg-[#0A192F] px-2.5 py-2 text-xs text-white focus:border-[#00A3E0] focus:outline-none"
-              >
-                <option value="">Aucun scénario VR lié</option>
-                {vrScenarios.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.code} — {s.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <button
-              type="button"
-              disabled={savingAssoc}
-              onClick={() => void handleSaveAssociation()}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#00A3E0]/40 bg-[#00A3E0]/15 px-3 py-2 text-xs font-semibold text-[#38BDF8] transition hover:bg-[#00A3E0]/25 disabled:opacity-50"
-            >
-              {savingAssoc ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : assocSaved ? (
-                <Check className="h-3.5 w-3.5 text-emerald-400" />
-              ) : (
-                <Link2 className="h-3.5 w-3.5" />
-              )}
-              {assocSaved ? "Association enregistrée !" : "Enregistrer l'association"}
-            </button>
-          </div>
+          ) : (
+            (item.ecos_case_id || item.sdd_id) && (
+              <div className="space-y-2 rounded-xl border border-white/10 bg-[#122B4A]/50 p-3.5 text-xs">
+                <div className="flex items-center gap-1.5 font-bold text-slate-200">
+                  <Link2 className="h-3.5 w-3.5 text-[#38BDF8]" />
+                  Associations pédagogiques
+                </div>
+                {item.ecos_case_id && (
+                  <p className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                    <FileSearch className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
+                    <span className="truncate">
+                      {ecosCases.find((c) => c.id === item.ecos_case_id)
+                        ?.title ?? "Cas ECOS associé"}
+                    </span>
+                  </p>
+                )}
+                {item.sdd_id && (
+                  <p className="flex items-center gap-1.5 text-[11px] text-slate-300">
+                    <Glasses className="h-3.5 w-3.5 shrink-0 text-[#F472B6]" />
+                    <span className="truncate">
+                      {(() => {
+                        const vr = vrScenarios.find(
+                          (s) => s.id === item.sdd_id
+                        );
+                        return vr
+                          ? `${vr.code} — ${vr.title}`
+                          : "Scénario VR associé";
+                      })()}
+                    </span>
+                  </p>
+                )}
+              </div>
+            )
+          )}
         </div>
 
         <p className="mt-5 border-t border-white/10 pt-3 text-[11px] text-slate-400">

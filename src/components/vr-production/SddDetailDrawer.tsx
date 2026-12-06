@@ -45,6 +45,7 @@ interface SddDetailDrawerProps {
   linkedCases: EcosCase[];
   loadingCases: boolean;
   updatingStatus: boolean;
+  readOnly?: boolean;
   onClose: () => void;
   onEdit: (item: EcosSdd) => void;
   onClaim: (item: EcosSdd) => void;
@@ -61,6 +62,7 @@ export function SddDetailDrawer({
   linkedCases,
   loadingCases,
   updatingStatus,
+  readOnly = false,
   onClose,
   onEdit,
   onClaim,
@@ -150,15 +152,17 @@ export function SddDetailDrawer({
                     <UserCheck className="h-3.5 w-3.5 text-[#94A3B8]" />
                     Non attribué (À pourvoir)
                   </span>
-                  <button
-                    type="button"
-                    disabled={updatingStatus}
-                    onClick={() => onClaim(item)}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
-                  >
-                    <UserPlus className="h-3.5 w-3.5" />
-                    Prendre en charge
-                  </button>
+                  {!readOnly && (
+                    <button
+                      type="button"
+                      disabled={updatingStatus}
+                      onClick={() => onClaim(item)}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
+                    >
+                      <UserPlus className="h-3.5 w-3.5" />
+                      Prendre en charge
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#64748B]">
@@ -200,7 +204,9 @@ export function SddDetailDrawer({
           <section className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#475569]">
-                Pipeline de production VR (cliquez pour changer d&apos;étape)
+                {readOnly
+                  ? "Pipeline de production VR (lecture seule)"
+                  : "Pipeline de production VR (cliquez pour changer d'étape)"}
               </h3>
               <span className="text-xs font-bold text-[#00A3E0]">
                 Étape {currentStep} / 5
@@ -216,10 +222,11 @@ export function SddDetailDrawer({
                   <button
                     key={stage.id}
                     type="button"
-                    disabled={updatingStatus}
-                    onClick={() => onChangeStatus(item, stage.id)}
+                    disabled={readOnly || updatingStatus}
+                    onClick={() => !readOnly && onChangeStatus(item, stage.id)}
                     className={cn(
-                      "flex flex-col items-start rounded-xl border p-2.5 text-left transition-all disabled:opacity-60",
+                      "flex flex-col items-start rounded-xl border p-2.5 text-left transition-all",
+                      readOnly ? "cursor-default" : "disabled:opacity-60",
                       isCurrent
                         ? "border-[#00A3E0] bg-white ring-2 ring-[#00A3E0]/20 shadow-card"
                         : isCompleted
@@ -455,26 +462,28 @@ export function SddDetailDrawer({
           </section>
         </div>
 
-        {/* Pied de tiroir : Actions */}
-        <div className="flex items-center justify-between gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4">
-          <button
-            type="button"
-            onClick={() => onDelete(item)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#8B0E3E]/25 bg-white px-3.5 py-2 text-xs font-semibold text-[#8B0E3E] transition hover:bg-[#FDF2F6]"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Supprimer
-          </button>
+        {/* Pied de tiroir : Actions (Admin uniquement) */}
+        {!readOnly && (
+          <div className="flex items-center justify-between gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC] px-6 py-4">
+            <button
+              type="button"
+              onClick={() => onDelete(item)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#8B0E3E]/25 bg-white px-3.5 py-2 text-xs font-semibold text-[#8B0E3E] transition hover:bg-[#FDF2F6]"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              Supprimer
+            </button>
 
-          <button
-            type="button"
-            onClick={() => onEdit(item)}
-            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow"
-          >
-            <Edit3 className="h-3.5 w-3.5" />
-            Modifier la fiche VR
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => onEdit(item)}
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+              Modifier la fiche VR
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

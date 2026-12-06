@@ -28,6 +28,7 @@ interface VrKanbanBoardProps {
   onClaim: (item: EcosSdd) => void;
   onMoveStage: (item: EcosSdd, nextStatus: Exclude<VrStatus, "archive">) => void;
   updatingId: string | null;
+  readOnly?: boolean;
 }
 
 export function VrKanbanBoard({
@@ -39,6 +40,7 @@ export function VrKanbanBoard({
   onClaim,
   onMoveStage,
   updatingId,
+  readOnly = false,
 }: VrKanbanBoardProps) {
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<string | null>(null);
@@ -49,6 +51,10 @@ export function VrKanbanBoard({
   const getStageLimit = (stageId: string) => visibleLimitByStage[stageId] ?? 25;
 
   const handleDragStart = (e: React.DragEvent, id: string) => {
+    if (readOnly) {
+      e.preventDefault();
+      return;
+    }
     setDraggedId(id);
     e.dataTransfer.setData("text/plain", id);
     e.dataTransfer.effectAllowed = "move";
@@ -59,6 +65,7 @@ export function VrKanbanBoard({
     targetStage: Exclude<VrStatus, "archive">
   ) => {
     e.preventDefault();
+    if (readOnly) return;
     const id = e.dataTransfer.getData("text/plain") || draggedId;
     setDraggedId(null);
     setDragOverStage(null);
@@ -86,14 +93,19 @@ export function VrKanbanBoard({
             <div
               key={stage.id}
               onDragOver={(e) => {
+                if (readOnly) return;
                 e.preventDefault();
                 e.dataTransfer.dropEffect = "move";
                 if (dragOverStage !== stage.id) setDragOverStage(stage.id);
               }}
               onDragLeave={() => {
+                if (readOnly) return;
                 if (dragOverStage === stage.id) setDragOverStage(null);
               }}
-              onDrop={(e) => handleDrop(e, stage.id)}
+              onDrop={(e) => {
+                if (readOnly) return;
+                handleDrop(e, stage.id);
+              }}
               className={cn(
                 "flex min-h-[480px] flex-col rounded-2xl border transition-all",
                 isUnassignedColumn
@@ -128,8 +140,9 @@ export function VrKanbanBoard({
                 </div>
                 {isUnassignedColumn && (
                   <p className="mt-1 text-[10px] text-[#64748B]">
-                    À pourvoir — cliquez ou glissez à droite pour vous
-                    l&apos;attribuer
+                    {readOnly
+                      ? "À pourvoir (consultation seule)"
+                      : "À pourvoir — cliquez ou glissez à droite pour vous l'attribuer"}
                   </p>
                 )}
               </div>
@@ -140,6 +153,8 @@ export function VrKanbanBoard({
                   <div className="flex h-28 items-center justify-center rounded-xl border border-dashed border-[#CBD5E1] px-3 text-center text-xs text-[#94A3B8]">
                     {isUnassignedColumn
                       ? "Aucune SDD en attente"
+                      : readOnly
+                      ? "Aucun scénario à cette étape"
                       : "Glissez un scénario ici"}
                   </div>
                 ) : (
@@ -161,7 +176,7 @@ export function VrKanbanBoard({
                       return (
                         <article
                           key={item.id}
-                          draggable={!isUpdating}
+                          draggable={!readOnly && !isUpdating}
                           onDragStart={(e) => handleDragStart(e, item.id)}
                           onDragEnd={() => {
                             setDraggedId(null);
@@ -176,21 +191,25 @@ export function VrKanbanBoard({
                         >
                           <div className="flex items-start justify-between gap-2">
                             <span className="inline-flex items-center gap-1 rounded-md bg-[#EEF9FE] px-2 py-0.5 font-mono text-[11px] font-bold text-[#0369A1] ring-1 ring-[#00A3E0]/25">
-                              <GripVertical className="h-3 w-3 text-[#00A3E0]/70" />
+                              {!readOnly && (
+                                <GripVertical className="h-3 w-3 text-[#00A3E0]/70" />
+                              )}
                               {item.code}
                             </span>
 
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onEdit(item);
-                              }}
-                              title="Modifier le scénario"
-                              className="rounded-md p-1 text-[#94A3B8] opacity-0 transition group-hover:opacity-100 hover:bg-[#F8FAFC] hover:text-[#0B1E36]"
-                            >
-                              <Edit3 className="h-3.5 w-3.5" />
-                            </button>
+                            {!readOnly && (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onEdit(item);
+                                }}
+                                title="Modifier le scénario"
+                                className="rounded-md p-1 text-[#94A3B8] opacity-0 transition group-hover:opacity-100 hover:bg-[#F8FAFC] hover:text-[#0B1E36]"
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                           </div>
 
                           <h4 className="mt-2 font-display text-[13px] font-semibold leading-snug text-[#0B1E36] group-hover:text-[#00A3E0]">
@@ -249,22 +268,28 @@ export function VrKanbanBoard({
                             </div>
                           )}
 
-                          {/* Étape 0 : Bouton rapide "Prendre en charge" / Étapes 1-5 : Avatar & nom du créateur */}
+                          {/* Étape 0 : Bouton rapide "Prendre en charge" (Admin) / Étapes 1-5 : Avatar & nom du créateur */}
                           {isUnassignedColumn ? (
-                            <div
-                              className="mt-3"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
-                                disabled={isUpdating}
-                                onClick={() => onClaim(item)}
-                                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
+                            !readOnly ? (
+                              <div
+                                className="mt-3"
+                                onClick={(e) => e.stopPropagation()}
                               >
-                                <UserPlus className="h-3.5 w-3.5" />
-                                Prendre en charge
-                              </button>
-                            </div>
+                                <button
+                                  type="button"
+                                  disabled={isUpdating}
+                                  onClick={() => onClaim(item)}
+                                  className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
+                                >
+                                  <UserPlus className="h-3.5 w-3.5" />
+                                  Prendre en charge
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="mt-2.5 rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1.5 text-center text-[10px] font-medium text-[#64748B]">
+                                Non attribué
+                              </div>
+                            )
                           ) : (
                             <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-[#E2E8F0]/80 bg-[#F8FAFC] px-2 py-1.5">
                               <span
@@ -294,38 +319,40 @@ export function VrKanbanBoard({
                               {linkedCount} ECOS
                             </span>
 
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                disabled={!prevStage || isUpdating}
-                                onClick={() =>
-                                  prevStage && onMoveStage(item, prevStage.id)
-                                }
-                                title={
-                                  prevStage
-                                    ? `Revenir à : ${prevStage.label}`
-                                    : "Première étape"
-                                }
-                                className="flex h-6 w-6 items-center justify-center rounded-md border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] transition hover:border-[#00A3E0] hover:bg-white hover:text-[#0B1E36] disabled:cursor-not-allowed disabled:opacity-35"
-                              >
-                                <ChevronLeft className="h-3.5 w-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                disabled={!nextStage || isUpdating}
-                                onClick={() =>
-                                  nextStage && onMoveStage(item, nextStage.id)
-                                }
-                                title={
-                                  nextStage
-                                    ? `Avancer vers : ${nextStage.label}`
-                                    : "Dernière étape atteinte"
-                                }
-                                className="flex h-6 w-6 items-center justify-center rounded-md border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] transition hover:border-[#00A3E0] hover:bg-white hover:text-[#0B1E36] disabled:cursor-not-allowed disabled:opacity-35"
-                              >
-                                <ChevronRight className="h-3.5 w-3.5" />
-                              </button>
-                            </div>
+                            {!readOnly && (
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  disabled={!prevStage || isUpdating}
+                                  onClick={() =>
+                                    prevStage && onMoveStage(item, prevStage.id)
+                                  }
+                                  title={
+                                    prevStage
+                                      ? `Revenir à : ${prevStage.label}`
+                                      : "Première étape"
+                                  }
+                                  className="flex h-6 w-6 items-center justify-center rounded-md border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] transition hover:border-[#00A3E0] hover:bg-white hover:text-[#0B1E36] disabled:cursor-not-allowed disabled:opacity-35"
+                                >
+                                  <ChevronLeft className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!nextStage || isUpdating}
+                                  onClick={() =>
+                                    nextStage && onMoveStage(item, nextStage.id)
+                                  }
+                                  title={
+                                    nextStage
+                                      ? `Avancer vers : ${nextStage.label}`
+                                      : "Dernière étape atteinte"
+                                  }
+                                  className="flex h-6 w-6 items-center justify-center rounded-md border border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] transition hover:border-[#00A3E0] hover:bg-white hover:text-[#0B1E36] disabled:cursor-not-allowed disabled:opacity-35"
+                                >
+                                  <ChevronRight className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            )}
                           </div>
                         </article>
                       );
