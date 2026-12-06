@@ -177,15 +177,19 @@ export default function ParametresPage() {
     setUsersMsg(null);
 
     try {
-      const { error } = await supabase
+      const { data: updatedRow, error } = await supabase
         .from("profiles")
         .update({ role: nextRole })
-        .eq("id", target.id);
+        .eq("id", target.id)
+        .select("id, role")
+        .maybeSingle();
 
-      if (error) {
+      if (error || !updatedRow) {
         setUsersMsg({
           type: "error",
-          text: `Échec de la mise à jour des droits : ${error.message}`,
+          text: error
+            ? `Échec de la mise à jour des droits (${error.message}). Exécutez supabase/migrations/010_fix_admin_role_and_trigger.sql dans le SQL Editor de Supabase.`
+            : "Modification refusée par Supabase RLS (0 ligne mise à jour). Exécutez le script supabase/migrations/010_fix_admin_role_and_trigger.sql dans le SQL Editor de Supabase pour activer votre rôle admin en base.",
         });
         return;
       }
@@ -201,6 +205,8 @@ export default function ParametresPage() {
       setUpdatingUserId(null);
     }
   };
+
+  const canManageUsers = isAdmin || profile?.role === "admin";
 
   const filteredManagedUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
@@ -549,7 +555,7 @@ export default function ParametresPage() {
       </section>
 
       {/* SECTION ADMIN UNIQUEMENT : Gestion des utilisateurs & Droits d'accès (RBAC) */}
-      {isAdmin && (
+      {canManageUsers && (
         <section className="rounded-2xl border border-[#00A3E0]/30 bg-white p-6 sm:p-7 shadow-soft">
           <div className="flex flex-col gap-4 border-b border-[#E2E8F0] pb-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-start gap-3.5">

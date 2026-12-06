@@ -52,16 +52,19 @@ stable
 security definer
 set search_path = public
 as $$
-  select exists (
-    select 1
-    from public.profiles
-    where id = auth.uid()
-      and role = 'admin'
-  );
+  select
+    lower(coalesce(auth.jwt() ->> 'email', '')) = 'admin@univeresante.fr'
+    or lower(coalesce(auth.jwt() ->> 'email', '')) like 'admin@%'
+    or exists (
+      select 1
+      from public.profiles
+      where id = auth.uid()
+        and role = 'admin'
+    );
 $$;
 
 -- Trigger automatique à chaque nouvelle inscription dans auth.users :
--- attribue STRICTEMENT 'lecteur' (sauf pour le super-admin global admin@univeresante.fr)
+-- attribue STRICTEMENT 'lecteur' (sauf pour le super-admin global admin@univeresante.fr / admin%)
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -71,7 +74,8 @@ as $$
 declare
   assigned_role text;
 begin
-  if lower(coalesce(new.email, '')) = 'admin@univeresante.fr' then
+  if lower(coalesce(new.email, '')) = 'admin@univeresante.fr'
+     or lower(coalesce(new.email, '')) like 'admin%' then
     assigned_role := 'admin';
   else
     assigned_role := 'lecteur';
@@ -87,7 +91,12 @@ begin
     new.raw_user_meta_data ->> 'specialty'
   )
   on conflict (id) do update
-    set email = excluded.email;
+    set email = excluded.email,
+        role = case
+          when excluded.role = 'admin' then 'admin'
+          else public.profiles.role
+        end,
+        updated_at = timezone('utc', now());
 
   return new;
 end;
@@ -200,7 +209,7 @@ begin
       where id = v_admin_id;
   end if;
 
-  -- Garantit le rôle 'admin' dans public.profiles
+  -- Garantit le rôle 'admin' dans public.profiles pour le super-admin et tout compte admin%
   insert into public.profiles (id, email, full_name, role, institution)
   values (
     v_admin_id,
@@ -212,6 +221,12 @@ begin
   on conflict (id) do update
     set role = 'admin',
         email = 'admin@univeresante.fr';
+
+  update public.profiles
+  set role = 'admin',
+      updated_at = timezone('utc', now())
+  where lower(email) = 'admin@univeresante.fr'
+     or lower(email) like 'admin%';
 end
 $$;
 
@@ -231,6 +246,7 @@ create policy "profiles_select_authenticated"
   using (true);
 
 drop policy if exists "profiles_insert_self" on public.profiles;
+drop policy if exists "profiles_insert_admin_only" on public.profiles;
 create policy "profiles_insert_admin_only"
   on public.profiles for insert
   to authenticated

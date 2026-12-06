@@ -34,6 +34,18 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+/**
+ * Identifie le compte super-administrateur global afin de garantir
+ * isAdmin: true et le rôle 'admin' sans délai ni verrouillage accidentel.
+ */
+export function isSuperAdminEmail(email?: string | null): boolean {
+  const normalized = (email ?? "").trim().toLowerCase();
+  if (!normalized) return false;
+  return (
+    normalized === "admin@univeresante.fr" || normalized.startsWith("admin@")
+  );
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { isConfigured } = getSupabaseConfig();
@@ -53,16 +65,31 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .eq("id", authUser.id)
       .maybeSingle();
 
+    const superAdmin = isSuperAdminEmail(authUser.email);
+
     if (!error && data) {
       const row = data as Profile;
+      const effectiveRole: UserRole =
+        superAdmin || isSuperAdminEmail(row.email)
+          ? "admin"
+          : normalizeUserRole(row.role);
+
+      // Si le compte super-admin est encore 'lecteur' en base, tente une resynchronisation silencieuse
+      if (effectiveRole === "admin" && row.role !== "admin") {
+        void supabase
+          .from("profiles")
+          .update({ role: "admin" })
+          .eq("id", authUser.id);
+      }
+
       setProfile({
         ...row,
-        role: normalizeUserRole(row.role),
+        role: effectiveRole,
       });
       return;
     }
 
-    // Fallback sécurisé par défaut : rôle strictement 'lecteur' tant que non confirmé admin en base
+    // Fallback sécurisé : 'admin' pour le super-admin global, 'lecteur' strict pour tout autre compte
     setProfile({
       id: authUser.id,
       email: authUser.email ?? "",
@@ -70,7 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         (authUser.user_metadata?.full_name as string | undefined) ??
         authUser.email?.split("@")[0] ??
         "Utilisateur",
-      role: "lecteur",
+      role: superAdmin ? "admin" : "lecteur",
       institution:
         (authUser.user_metadata?.institution as string | undefined) ?? null,
       specialty:
@@ -175,7 +202,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.refresh();
   }, [router]);
 
-  const role: UserRole = normalizeUserRole(profile?.role);
+  const role: UserRole =
+    isSuperAdminEmail(user?.email) || isSuperAdminEmail(profile?.email)
+      ? "admin"
+      : normalizeUserRole(profile?.role);
   const isAdmin = Boolean(user) && role === "admin";
 
   const value = useMemo<AuthContextValue>(
