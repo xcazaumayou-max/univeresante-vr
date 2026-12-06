@@ -1,7 +1,20 @@
-export type UserRole = "lecteur" | "admin";
+export const SUPER_ADMIN_EMAIL = "admin@univeresante.fr" as const;
 
-export function normalizeUserRole(raw?: string | null): UserRole {
-  return raw === "admin" ? "admin" : "lecteur";
+export type UserRole = "lecteur" | "editeur" | "super_admin";
+
+export function isSuperAdminEmail(email?: string | null): boolean {
+  return (email ?? "").trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+}
+
+export function normalizeUserRole(
+  raw?: string | null,
+  email?: string | null
+): UserRole {
+  if (isSuperAdminEmail(email)) return "super_admin";
+  if (raw === "editeur" || raw === "admin" || raw === "super_admin") {
+    return "editeur";
+  }
+  return "lecteur";
 }
 
 export type VrStatus =
@@ -393,5 +406,6 @@ export interface PromptLibraryItem {
 
 export const USER_ROLE_LABELS: Record<UserRole, string> = {
   lecteur: "Lecteur (Lecture seule)",
-  admin: "Administrateur (Édition complète)",
+  editeur: "Éditeur pédagogique (Édition complète)",
+  super_admin: "Super-Administrateur",
 };

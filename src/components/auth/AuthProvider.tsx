@@ -13,6 +13,7 @@ import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import {
+  isSuperAdminEmail,
   normalizeUserRole,
   type Profile,
   type UserRole,
@@ -22,7 +23,12 @@ interface AuthContextValue {
   user: User | null;
   profile: Profile | null;
   role: UserRole;
+  /** Droits d'édition complets sur les 4 onglets cliniques ('editeur' ou 'super_admin') */
+  canEdit: boolean;
+  /** Alias historique de canEdit pour débloquer l'édition sur les 4 onglets */
   isAdmin: boolean;
+  /** Réservé EXCLUSIVEMENT à admin@univeresante.fr (accès panneau Gestion des utilisateurs) */
+  isSuperAdmin: boolean;
   loading: boolean;
   supabaseConfigured: boolean;
   isPreviewMode: boolean;
@@ -34,17 +40,7 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-/**
- * Identifie le compte super-administrateur global afin de garantir
- * isAdmin: true et le rôle 'admin' sans délai ni verrouillage accidentel.
- */
-export function isSuperAdminEmail(email?: string | null): boolean {
-  const normalized = (email ?? "").trim().toLowerCase();
-  if (!normalized) return false;
-  return (
-    normalized === "admin@univeresante.fr" || normalized.startsWith("admin@")
-  );
-}
+export { isSuperAdminEmail };
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -69,16 +65,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     if (!error && data) {
       const row = data as Profile;
-      const effectiveRole: UserRole =
-        superAdmin || isSuperAdminEmail(row.email)
-          ? "admin"
-          : normalizeUserRole(row.role);
+      const effectiveRole = normalizeUserRole(
+        row.role,
+        authUser.email ?? row.email
+      );
 
-      // Si le compte super-admin est encore 'lecteur' en base, tente une resynchronisation silencieuse
-      if (effectiveRole === "admin" && row.role !== "admin") {
+      // Si le compte super-admin n'a pas encore 'super_admin' en base, tente une synchro silencieuse
+      if (superAdmin && row.role !== "super_admin") {
         void supabase
           .from("profiles")
-          .update({ role: "admin" })
+          .update({ role: "super_admin" })
           .eq("id", authUser.id);
       }
 
@@ -89,7 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Fallback sécurisé : 'admin' pour le super-admin global, 'lecteur' strict pour tout autre compte
+    // Fallback sécurisé : 'super_admin' pour admin@univeresante.fr, 'lecteur' strict pour tout autre compte
     setProfile({
       id: authUser.id,
       email: authUser.email ?? "",
@@ -97,7 +93,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         (authUser.user_metadata?.full_name as string | undefined) ??
         authUser.email?.split("@")[0] ??
         "Utilisateur",
-      role: superAdmin ? "admin" : "lecteur",
+      role: superAdmin ? "super_admin" : "lecteur",
       institution:
         (authUser.user_metadata?.institution as string | undefined) ?? null,
       specialty:
@@ -185,7 +181,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         ? {
             ...prev,
             ...partial,
-            role: normalizeUserRole(partial.role ?? prev.role),
+            role: normalizeUserRole(partial.role ?? prev.role, prev.email),
           }
         : prev
     );
@@ -202,18 +198,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.refresh();
   }, [router]);
 
-  const role: UserRole =
-    isSuperAdminEmail(user?.email) || isSuperAdminEmail(profile?.email)
-      ? "admin"
-      : normalizeUserRole(profile?.role);
-  const isAdmin = Boolean(user) && role === "admin";
+  const isSuperAdmin = Boolean(user) && isSuperAdminEmail(user?.email);
+  const role: UserRole = isSuperAdmin
+    ? "super_admin"
+    : normalizeUserRole(profile?.role, user?.email ?? profile?.email);
+  const canEdit = Boolean(user) && (role === "editeur" || role === "super_admin");
+  const isAdmin = canEdit;
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       profile,
       role,
+      canEdit,
       isAdmin,
+      isSuperAdmin,
       loading,
       supabaseConfigured: isConfigured,
       isPreviewMode,
@@ -226,7 +225,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       profile,
       role,
+      canEdit,
       isAdmin,
+      isSuperAdmin,
       loading,
       isConfigured,
       isPreviewMode,

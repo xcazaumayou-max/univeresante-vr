@@ -31,7 +31,9 @@ import {
 import { useAuth } from "@/components/auth/AuthProvider";
 import { createClient } from "@/lib/supabase/client";
 import {
+  isSuperAdminEmail,
   normalizeUserRole,
+  SUPER_ADMIN_EMAIL,
   USER_ROLE_LABELS,
   type UserRole,
 } from "@/types/database";
@@ -59,7 +61,7 @@ export default function ParametresPage() {
     user,
     profile,
     role,
-    isAdmin,
+    isSuperAdmin,
     supabaseConfigured,
     isPreviewMode,
     refreshProfile,
@@ -67,7 +69,12 @@ export default function ParametresPage() {
     signOut,
   } = useAuth();
 
-  // État gestion des utilisateurs (Admin uniquement)
+  // Accès EXCLUSIF à la gestion des utilisateurs pour admin@univeresante.fr
+  const canManageUsers =
+    isSuperAdmin &&
+    (user?.email ?? "").trim().toLowerCase() === SUPER_ADMIN_EMAIL;
+
+  // État gestion des utilisateurs (Super-Admin uniquement)
   const [managedUsers, setManagedUsers] = useState<ManagedUserRow[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [userSearch, setUserSearch] = useState("");
@@ -112,7 +119,7 @@ export default function ParametresPage() {
   }, [profile]);
 
   const fetchManagedUsers = useCallback(async () => {
-    if (!isAdmin || !supabaseConfigured || isPreviewMode) return;
+    if (!canManageUsers || !supabaseConfigured || isPreviewMode) return;
     const supabase = createClient();
     if (!supabase) return;
 
@@ -142,30 +149,30 @@ export default function ParametresPage() {
         }>) ?? []
       ).map((row) => ({
         ...row,
-        role: normalizeUserRole(row.role),
+        role: normalizeUserRole(row.role, row.email),
       }));
 
       setManagedUsers(rows);
     } finally {
       setLoadingUsers(false);
     }
-  }, [isAdmin, supabaseConfigured, isPreviewMode]);
+  }, [canManageUsers, supabaseConfigured, isPreviewMode]);
 
   useEffect(() => {
-    if (isAdmin) {
+    if (canManageUsers) {
       void fetchManagedUsers();
     }
-  }, [isAdmin, fetchManagedUsers]);
+  }, [canManageUsers, fetchManagedUsers]);
 
   const handleUpdateUserRole = async (
     target: ManagedUserRow,
-    nextRole: UserRole
+    nextRole: "lecteur" | "editeur"
   ) => {
-    if (!isAdmin || target.role === nextRole) return;
-    if (target.id === user?.id && nextRole !== "admin") {
+    if (!canManageUsers || target.role === nextRole) return;
+    if (isSuperAdminEmail(target.email) || target.id === user?.id) {
       setUsersMsg({
         type: "error",
-        text: "Sécurité : vous ne pouvez pas rétrograder votre propre session administrateur.",
+        text: "Le statut Super-Administrateur est exclusif et verrouillé sur le compte principal.",
       });
       return;
     }
@@ -188,8 +195,8 @@ export default function ParametresPage() {
         setUsersMsg({
           type: "error",
           text: error
-            ? `Échec de la mise à jour des droits (${error.message}). Exécutez supabase/migrations/010_fix_admin_role_and_trigger.sql dans le SQL Editor de Supabase.`
-            : "Modification refusée par Supabase RLS (0 ligne mise à jour). Exécutez le script supabase/migrations/010_fix_admin_role_and_trigger.sql dans le SQL Editor de Supabase pour activer votre rôle admin en base.",
+            ? `Échec de la mise à jour des droits (${error.message}). Exécutez supabase/migrations/011_super_admin_exclusive_user_management.sql dans le SQL Editor de Supabase.`
+            : "Modification refusée par Supabase RLS (0 ligne mise à jour). Exécutez supabase/migrations/011_super_admin_exclusive_user_management.sql dans le SQL Editor de Supabase.",
         });
         return;
       }
@@ -206,8 +213,6 @@ export default function ParametresPage() {
     }
   };
 
-  const canManageUsers = isAdmin || profile?.role === "admin";
-
   const filteredManagedUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
     if (!q) return managedUsers;
@@ -219,8 +224,11 @@ export default function ParametresPage() {
     );
   }, [managedUsers, userSearch]);
 
-  const adminCount = useMemo(
-    () => managedUsers.filter((u) => u.role === "admin").length,
+  const editorCount = useMemo(
+    () =>
+      managedUsers.filter(
+        (u) => u.role === "editeur" || u.role === "super_admin"
+      ).length,
     [managedUsers]
   );
 
@@ -554,7 +562,7 @@ export default function ParametresPage() {
         </form>
       </section>
 
-      {/* SECTION ADMIN UNIQUEMENT : Gestion des utilisateurs & Droits d'accès (RBAC) */}
+      {/* SECTION SUPER-ADMIN EXCLUSIF (admin@univeresante.fr) : Gestion des utilisateurs & Droits d'accès */}
       {canManageUsers && (
         <section className="rounded-2xl border border-[#00A3E0]/30 bg-white p-6 sm:p-7 shadow-soft">
           <div className="flex flex-col gap-4 border-b border-[#E2E8F0] pb-5 sm:flex-row sm:items-start sm:justify-between">
@@ -567,9 +575,9 @@ export default function ParametresPage() {
                   <h2 className="font-display text-lg font-bold text-[#0B1E36]">
                     Gestion des utilisateurs &amp; Droits d&apos;accès
                   </h2>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF9FE] px-2.5 py-0.5 text-[11px] font-semibold text-[#0369A1] ring-1 ring-[#00A3E0]/25">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#0B1E36] px-2.5 py-0.5 text-[11px] font-semibold text-[#38BDF8] ring-1 ring-[#00A3E0]/40">
                     <Shield className="h-3 w-3 text-[#00A3E0]" />
-                    Admin uniquement
+                    Super-Admin exclusif
                   </span>
                 </div>
                 <p className="mt-1 text-xs sm:text-sm text-[#64748B]">
@@ -579,9 +587,10 @@ export default function ParametresPage() {
                   </strong>{" "}
                   ou{" "}
                   <strong className="font-semibold text-[#0B1E36]">
-                    Administrateur (Édition complète)
+                    Éditeur pédagogique (Édition complète)
                   </strong>{" "}
-                  aux comptes inscrits sur la plateforme.
+                  à vos collègues. Seul votre compte super-administrateur voit
+                  et contrôle ce panneau.
                 </p>
               </div>
             </div>
@@ -589,7 +598,7 @@ export default function ParametresPage() {
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#0B1E36] ring-1 ring-[#E2E8F0]">
                 {managedUsers.length} compte{managedUsers.length > 1 ? "s" : ""}{" "}
-                · {adminCount} admin{adminCount > 1 ? "s" : ""}
+                · {editorCount} éditeur{editorCount > 1 ? "s" : ""}
               </span>
               <button
                 type="button"
@@ -654,6 +663,7 @@ export default function ParametresPage() {
                 <div className="divide-y divide-[#E2E8F0]">
                   {filteredManagedUsers.map((account) => {
                     const isSelf = account.id === user?.id;
+                    const isRowSuperAdmin = isSuperAdminEmail(account.email);
                     const isUpdating = updatingUserId === account.id;
                     const displayName =
                       account.full_name?.trim() ||
@@ -674,8 +684,10 @@ export default function ParametresPage() {
                           <span
                             className={cn(
                               "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white",
-                              account.role === "admin"
-                                ? "bg-gradient-to-br from-[#0B1E36] to-[#00A3E0]"
+                              isRowSuperAdmin
+                                ? "bg-gradient-to-br from-[#0B1E36] via-[#0284C7] to-[#00A3E0]"
+                                : account.role === "editeur"
+                                ? "bg-emerald-600"
                                 : "bg-slate-500"
                             )}
                           >
@@ -698,54 +710,63 @@ export default function ParametresPage() {
                           </div>
                         </div>
 
-                        {/* Sélecteur 1-clic Lecteur / Administrateur */}
+                        {/* Sélecteur 1-clic Lecteur / Éditeur (ou badge verrouillé Super-Admin) */}
                         <div className="flex items-center gap-2 shrink-0">
-                          {isUpdating && (
-                            <Loader2 className="h-4 w-4 animate-spin text-[#00A3E0]" />
+                          {isRowSuperAdmin ? (
+                            <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#00A3E0]/40 bg-[#0B1E36] px-3 py-1.5 text-[11px] font-semibold text-[#38BDF8]">
+                              ⚡ Super-Administrateur (Exclusif)
+                            </span>
+                          ) : (
+                            <>
+                              {isUpdating && (
+                                <Loader2 className="h-4 w-4 animate-spin text-[#00A3E0]" />
+                              )}
+                              <div
+                                className="inline-flex rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1"
+                                role="group"
+                                aria-label={`Droits d'accès de ${account.email}`}
+                              >
+                                <button
+                                  type="button"
+                                  disabled={isUpdating}
+                                  title="Définir en lecture seule (Lecteur)"
+                                  onClick={() =>
+                                    void handleUpdateUserRole(
+                                      account,
+                                      "lecteur"
+                                    )
+                                  }
+                                  className={cn(
+                                    "rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition",
+                                    account.role === "lecteur"
+                                      ? "bg-[#0B1E36] text-white shadow-sm"
+                                      : "text-[#475569] hover:text-[#0B1E36]"
+                                  )}
+                                >
+                                  👁️ Lecteur (Lecture seule)
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isUpdating}
+                                  title="Accorder les droits complets d'édition sur les 4 onglets (sans gestion des utilisateurs)"
+                                  onClick={() =>
+                                    void handleUpdateUserRole(
+                                      account,
+                                      "editeur"
+                                    )
+                                  }
+                                  className={cn(
+                                    "rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition",
+                                    account.role === "editeur"
+                                      ? "bg-gradient-to-r from-[#00A3E0] to-[#0284C7] text-white shadow-sm"
+                                      : "text-[#475569] hover:text-[#0B1E36]"
+                                  )}
+                                >
+                                  ✏️ Éditeur (Édition complète)
+                                </button>
+                              </div>
+                            </>
                           )}
-                          <div
-                            className="inline-flex rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-1"
-                            role="group"
-                            aria-label={`Droits d'accès de ${account.email}`}
-                          >
-                            <button
-                              type="button"
-                              disabled={isUpdating || isSelf}
-                              title={
-                                isSelf
-                                  ? "Vous ne pouvez pas rétrograder votre propre session administrateur"
-                                  : "Définir en lecture seule (Lecteur)"
-                              }
-                              onClick={() =>
-                                void handleUpdateUserRole(account, "lecteur")
-                              }
-                              className={cn(
-                                "rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition",
-                                account.role === "lecteur"
-                                  ? "bg-[#0B1E36] text-white shadow-sm"
-                                  : "text-[#475569] hover:text-[#0B1E36]",
-                                isSelf && "cursor-not-allowed opacity-45"
-                              )}
-                            >
-                              👁️ Lecteur (Lecture seule)
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isUpdating}
-                              title="Accorder les droits d'édition complets (Administrateur)"
-                              onClick={() =>
-                                void handleUpdateUserRole(account, "admin")
-                              }
-                              className={cn(
-                                "rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition",
-                                account.role === "admin"
-                                  ? "bg-gradient-to-r from-[#00A3E0] to-[#0284C7] text-white shadow-sm"
-                                  : "text-[#475569] hover:text-[#0B1E36]"
-                              )}
-                            >
-                              ⚡ Administrateur (Édition complète)
-                            </button>
-                          </div>
                         </div>
                       </div>
                     );

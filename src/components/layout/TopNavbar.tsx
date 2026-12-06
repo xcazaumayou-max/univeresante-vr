@@ -16,12 +16,37 @@ export function TopNavbar() {
   const {
     profile,
     user,
-    isAdmin,
+    role,
+    isSuperAdmin,
+    canEdit,
     loading: authLoading,
     isPreviewMode,
     supabaseConfigured,
     signOut,
   } = useAuth();
+
+  const roleBadge = isSuperAdmin
+    ? {
+        icon: "⚡",
+        shortLabel: "Super-Admin",
+        title:
+          "Super-Administrateur : édition complète + gestion exclusive des utilisateurs",
+        cls: "border-[#00A3E0]/55 bg-[#00A3E0]/20 text-[#38BDF8] shadow-[0_0_10px_rgba(0,163,224,0.3)]",
+      }
+    : canEdit || role === "editeur"
+    ? {
+        icon: "✏️",
+        shortLabel: "Éditeur",
+        title:
+          "Éditeur pédagogique : droits complets d'édition sur les 4 onglets",
+        cls: "border-emerald-400/40 bg-emerald-500/15 text-emerald-200",
+      }
+    : {
+        icon: "👁️",
+        shortLabel: "Mode Consultation",
+        title: "Statut Lecteur : consultation en lecture seule",
+        cls: "border-white/15 bg-white/[0.06] text-slate-200",
+      };
   const {
     isConfigured: isGeminiConfigured,
     hydrated: geminiHydrated,
@@ -149,25 +174,17 @@ export function TopNavbar() {
 
         {/* DROITE : Badge Rôle + Paramètres + Déconnexion */}
         <div className="flex shrink-0 items-center gap-1.5">
-          {/* Badge discret du rôle actif (Admin / Consultation) */}
+          {/* Badge discret du rôle actif (Super-Admin / Éditeur / Consultation) */}
           {!authLoading && (
             <span
-              title={
-                isAdmin
-                  ? "Statut Administrateur : droits complets d'édition"
-                  : "Statut Lecteur : consultation en lecture seule"
-              }
+              title={roleBadge.title}
               className={cn(
                 "hidden sm:inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-semibold tracking-tight",
-                isAdmin
-                  ? "border-[#00A3E0]/50 bg-[#00A3E0]/15 text-[#38BDF8] shadow-[0_0_10px_rgba(0,163,224,0.25)]"
-                  : "border-white/15 bg-white/[0.06] text-slate-200"
+                roleBadge.cls
               )}
             >
-              <span>{isAdmin ? "⚡" : "👁️"}</span>
-              <span className="hidden lg:inline">
-                {isAdmin ? "Administrateur" : "Mode Consultation"}
-              </span>
+              <span>{roleBadge.icon}</span>
+              <span className="hidden lg:inline">{roleBadge.shortLabel}</span>
             </span>
           )}
 
@@ -280,7 +297,7 @@ export function TopNavbar() {
                   {displayName}
                 </span>
                 <span className="block text-[10px] text-[#38BDF8]">
-                  {isAdmin ? "⚡ Administrateur" : "👁️ Mode Consultation"}
+                  {roleBadge.icon} {roleBadge.shortLabel}
                 </span>
               </div>
             </div>
