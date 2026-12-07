@@ -119,7 +119,7 @@ export async function POST(request: Request) {
           role: targetRole,
           invited_by: user.email,
         },
-        redirectTo: `${siteUrl}/`,
+        redirectTo: `${siteUrl}/set-password`,
       });
 
     if (inviteError) {

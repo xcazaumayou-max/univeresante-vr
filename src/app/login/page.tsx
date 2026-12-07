@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
@@ -76,12 +76,42 @@ function LoginCockpitContent() {
   const [showPassword, setShowPassword] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [redirectingInvite, setRedirectingInvite] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(
     callbackError === "auth_callback_failed"
       ? "Le lien de confirmation a expiré ou est invalide. Veuillez vous reconnecter."
       : null
   );
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Détection automatique des liens d'invitation ou de récupération Supabase
+  // (#access_token=...&type=invite|recovery ou ?type=invite|recovery ou ?token_hash=...)
+  useEffect(() => {
+    const hash = window.location.hash || "";
+    const search = window.location.search || "";
+    const hashParams = new URLSearchParams(
+      hash.startsWith("#") ? hash.slice(1) : hash
+    );
+    const searchParams = new URLSearchParams(search);
+
+    const hashType = (hashParams.get("type") || "").toLowerCase();
+    const searchType = (searchParams.get("type") || "").toLowerCase();
+    const hasAccessToken = hashParams.has("access_token");
+    const hasTokenHash = searchParams.has("token_hash");
+
+    const isInviteOrRecovery =
+      hashType === "invite" ||
+      hashType === "recovery" ||
+      searchType === "invite" ||
+      searchType === "recovery" ||
+      hasAccessToken ||
+      hasTokenHash;
+
+    if (isInviteOrRecovery) {
+      setRedirectingInvite(true);
+      window.location.replace(`/set-password${search}${hash}`);
+    }
+  }, []);
 
   const switchMode = (nextMode: LoginMode) => {
     setMode(nextMode);
@@ -163,7 +193,7 @@ function LoginCockpitContent() {
         const { error } = await supabase.auth.resetPasswordForEmail(
           email.trim(),
           {
-            redirectTo: `${window.location.origin}/auth/callback?next=/parametres`,
+            redirectTo: `${window.location.origin}/auth/callback?next=/set-password`,
           }
         );
 
@@ -180,6 +210,17 @@ function LoginCockpitContent() {
       setSubmitting(false);
     }
   };
+
+  if (redirectingInvite) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#0B1E36] px-4 text-center text-white">
+        <Loader2 className="h-7 w-7 animate-spin text-[#38BDF8]" />
+        <p className="text-sm font-medium text-slate-200">
+          Ouverture de votre espace d&apos;activation UNIVEReSANTE VR…
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#0B1E36] px-4 py-10 text-white">

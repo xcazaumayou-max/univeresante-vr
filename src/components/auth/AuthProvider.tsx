@@ -151,7 +151,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, session) => {
+    } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (!isMounted) return;
 
       const currentUser = session?.user ?? null;
@@ -163,13 +163,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setProfile(null);
       }
       setLoading(false);
+
+      // Si Supabase signale un flux de définition/réinitialisation de mot de passe,
+      // bascule automatiquement vers l'écran dédié /set-password
+      if (
+        event === "PASSWORD_RECOVERY" &&
+        typeof window !== "undefined" &&
+        window.location.pathname !== "/set-password"
+      ) {
+        router.replace("/set-password");
+      }
     });
+
+    // Détection défensive d'un hash #access_token / type=invite|recovery sur n'importe quelle route
+    if (
+      typeof window !== "undefined" &&
+      window.location.pathname !== "/set-password"
+    ) {
+      const hash = window.location.hash || "";
+      if (
+        hash.includes("access_token=") ||
+        hash.includes("type=invite") ||
+        hash.includes("type=recovery")
+      ) {
+        window.location.replace(
+          `/set-password${window.location.search}${hash}`
+        );
+      }
+    }
 
     return () => {
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [fetchProfile, isConfigured]);
+  }, [fetchProfile, isConfigured, router]);
 
   const enterPreviewMode = useCallback(() => {
     router.replace("/login");
