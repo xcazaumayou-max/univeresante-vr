@@ -66,8 +66,17 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Utilisateur non authentifié : blocage total et redirection immédiate vers /login
+  // Utilisateur non authentifié : blocage total
+  // - Sur les routes API : renvoie un HTTP 403 JSON propre (pas de redirection HTML)
+  // - Sur les pages : redirection immédiate vers /login
   if (!user && !isPublicPath(pathname)) {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Accès refusé. Action réservée à l'administrateur." },
+        { status: 403 }
+      );
+    }
+
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = "/login";
     loginUrl.search = "";

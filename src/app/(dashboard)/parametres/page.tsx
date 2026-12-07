@@ -11,14 +11,17 @@ import {
   KeyRound,
   Loader2,
   LogOut,
+  Mail,
   RefreshCw,
   Save,
   Search,
+  Send,
   Shield,
   ShieldCheck,
   Sparkles,
   Trash2,
   UserCheck,
+  UserPlus,
   Users,
   Wifi,
 } from "lucide-react";
@@ -80,6 +83,15 @@ export default function ParametresPage() {
   const [userSearch, setUserSearch] = useState("");
   const [updatingUserId, setUpdatingUserId] = useState<string | null>(null);
   const [usersMsg, setUsersMsg] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  // État formulaire d'invitation collaborateur (Super-Admin exclusif)
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"editeur" | "lecteur">("editeur");
+  const [sendingInvite, setSendingInvite] = useState(false);
+  const [inviteMsg, setInviteMsg] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
@@ -210,6 +222,65 @@ export default function ParametresPage() {
       });
     } finally {
       setUpdatingUserId(null);
+    }
+  };
+
+  const handleSendInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManageUsers) return;
+
+    const cleanEmail = inviteEmail.trim().toLowerCase();
+    if (!cleanEmail) return;
+
+    setSendingInvite(true);
+    setInviteMsg(null);
+
+    try {
+      const response = await fetch("/api/invite", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: cleanEmail,
+          role: inviteRole,
+        }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        message?: string;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.success) {
+        setInviteMsg({
+          type: "error",
+          text:
+            payload.error ||
+            "Impossible d'envoyer l'invitation. Vérifiez la configuration serveur Supabase.",
+        });
+        return;
+      }
+
+      setInviteMsg({
+        type: "success",
+        text:
+          payload.message || `Invitation envoyée avec succès à ${cleanEmail}`,
+      });
+      setInviteEmail("");
+      setInviteRole("editeur");
+      await fetchManagedUsers();
+    } catch (err) {
+      setInviteMsg({
+        type: "error",
+        text:
+          err instanceof Error
+            ? `Erreur réseau : ${err.message}`
+            : "Erreur réseau lors de l'envoi de l'invitation.",
+      });
+    } finally {
+      setSendingInvite(false);
     }
   };
 
@@ -364,16 +435,48 @@ export default function ParametresPage() {
             </div>
           </div>
 
-          <a
-            href="https://aistudio.google.com/apikey"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0B1E36] transition hover:border-[#00A3E0] hover:bg-[#EEF9FE]/60 hover:text-[#0369A1]"
-          >
-            Obtenir une clé gratuite
-            <ExternalLink className="h-3.5 w-3.5" />
-          </a>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <a
+              href="/Tutoriel_Activation_IA_UNIVEReSANTE_VR.pdf"
+              download="Tutoriel_Activation_IA_UNIVEReSANTE_VR.pdf"
+              className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#0B1E36] text-cyan-400 border border-cyan-500/40 hover:bg-[#122B4A] transition-all"
+            >
+              📥 Tutoriel Activation Clé IA (PDF)
+            </a>
+            <a
+              href="https://aistudio.google.com/apikey"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0B1E36] transition hover:border-[#00A3E0] hover:bg-[#EEF9FE]/60 hover:text-[#0369A1]"
+            >
+              Obtenir une clé gratuite
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
         </div>
+
+        {/* Bandeau d'accueil discret si la clé Gemini n'est pas encore configurée */}
+        {hydrated && !isGeminiConfigured && (
+          <div className="mt-5 flex flex-col gap-3 rounded-xl border border-cyan-500/35 bg-[#0B1E36] px-4 py-3.5 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-200">
+              <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
+              <p>
+                <strong className="font-semibold text-white">
+                  Bienvenue dans l&apos;équipe UNIVEReSANTE VR !
+                </strong>{" "}
+                Pour activer l&apos;analyse automatique des stations ECOS,
+                activez votre clé gratuite avec notre guide.
+              </p>
+            </div>
+            <a
+              href="/Tutoriel_Activation_IA_UNIVEReSANTE_VR.pdf"
+              download="Tutoriel_Activation_IA_UNIVEReSANTE_VR.pdf"
+              className="inline-flex w-fit shrink-0 items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg bg-cyan-600/20 text-cyan-400 border border-cyan-500/30 hover:bg-cyan-600/30 transition-all"
+            >
+              📥 Tutoriel Activation Clé IA (PDF)
+            </a>
+          </div>
+        )}
 
         <form onSubmit={handleSaveGemini} className="mt-6 space-y-6">
           {/* Champ Clé API */}
@@ -617,7 +720,133 @@ export default function ParametresPage() {
             </div>
           </div>
 
-          <div className="mt-5 space-y-4">
+          <div className="mt-5 space-y-5">
+            {/* Formulaire d'invitation par e-mail (Super-Admin exclusif) */}
+            <form
+              onSubmit={handleSendInvite}
+              className="rounded-2xl border border-[#00A3E0]/25 bg-gradient-to-br from-[#F8FAFC] via-white to-[#EEF9FE]/60 p-4 sm:p-5 space-y-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0B1E36] text-[#38BDF8]">
+                    <UserPlus className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-sm font-bold text-[#0B1E36]">
+                      ✉️ Inviter un nouveau collaborateur
+                    </h3>
+                    <p className="text-[11px] text-[#64748B]">
+                      Envoie un e-mail d&apos;invitation Supabase avec
+                      attribution automatique du rôle sélectionné.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:items-end">
+                <div className="lg:col-span-5">
+                  <label
+                    htmlFor="inviteCollabEmail"
+                    className="mb-1.5 block text-xs font-semibold text-[#0B1E36]"
+                  >
+                    Adresse e-mail du collaborateur
+                  </label>
+                  <div className="relative">
+                    <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+                    <input
+                      id="inviteCollabEmail"
+                      type="email"
+                      required
+                      value={inviteEmail}
+                      onChange={(e) => {
+                        setInviteEmail(e.target.value);
+                        setInviteMsg(null);
+                      }}
+                      placeholder="prenom.nom@uvsq.fr"
+                      className="w-full rounded-xl border border-[#E2E8F0] bg-white py-2.5 pl-10 pr-3 text-xs sm:text-sm text-[#0B1E36] placeholder:text-[#94A3B8] focus:border-[#00A3E0] focus:outline-none focus:ring-2 focus:ring-[#00A3E0]/20"
+                    />
+                  </div>
+                </div>
+
+                <div className="lg:col-span-4">
+                  <span className="mb-1.5 block text-xs font-semibold text-[#0B1E36]">
+                    Rôle attribué à l&apos;inscription
+                  </span>
+                  <div
+                    className="grid grid-cols-2 rounded-xl border border-[#E2E8F0] bg-white p-1"
+                    role="group"
+                    aria-label="Choix du rôle pour le collaborateur invité"
+                  >
+                    <button
+                      type="button"
+                      disabled={sendingInvite}
+                      onClick={() => setInviteRole("editeur")}
+                      className={cn(
+                        "rounded-lg px-2.5 py-2 text-xs font-semibold transition",
+                        inviteRole === "editeur"
+                          ? "bg-gradient-to-r from-[#00A3E0] to-[#0284C7] text-white shadow-sm"
+                          : "text-[#475569] hover:text-[#0B1E36]"
+                      )}
+                    >
+                      ✏️ Éditeur (défaut)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sendingInvite}
+                      onClick={() => setInviteRole("lecteur")}
+                      className={cn(
+                        "rounded-lg px-2.5 py-2 text-xs font-semibold transition",
+                        inviteRole === "lecteur"
+                          ? "bg-[#0B1E36] text-white shadow-sm"
+                          : "text-[#475569] hover:text-[#0B1E36]"
+                      )}
+                    >
+                      👁️ Lecteur
+                    </button>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-3">
+                  <button
+                    type="submit"
+                    disabled={sendingInvite || !inviteEmail.trim()}
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {sendingInvite ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Envoi en cours…
+                      </>
+                    ) : (
+                      <>
+                        <Send className="h-3.5 w-3.5" />
+                        Envoyer l&apos;invitation
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {inviteMsg && (
+                <div
+                  role={inviteMsg.type === "success" ? "status" : "alert"}
+                  className={cn(
+                    "flex items-start gap-2 rounded-xl border px-4 py-3 text-xs",
+                    inviteMsg.type === "success"
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : "border-red-200 bg-red-50 text-red-700"
+                  )}
+                >
+                  {inviteMsg.type === "success" ? (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  ) : (
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+                  )}
+                  <span>{inviteMsg.text}</span>
+                </div>
+              )}
+            </form>
+
             {/* Recherche rapide */}
             <div className="relative max-w-md">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
