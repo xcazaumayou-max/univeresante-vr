@@ -158,13 +158,16 @@ function LoginCockpitContent() {
       }
 
       if (mode === "signup") {
+        const cleanEmail = email.trim().toLowerCase();
+        const cleanFullName = fullName.trim() || cleanEmail.split("@")[0];
+
         const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
+          email: cleanEmail,
           password,
           options: {
             emailRedirectTo: `${window.location.origin}/auth/callback`,
             data: {
-              full_name: fullName.trim() || email.trim().split("@")[0],
+              full_name: cleanFullName,
               role: "lecteur",
             },
           },
@@ -175,14 +178,28 @@ function LoginCockpitContent() {
           return;
         }
 
+        // Notifie automatiquement le Super Admin par e-mail via Resend
+        try {
+          await fetch("/api/notify-signup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email: cleanEmail,
+              fullName: cleanFullName,
+            }),
+          });
+        } catch {
+          // Ne bloque jamais la création de compte en cas d'indisponibilité e-mail
+        }
+
         if (data.session) {
-          router.replace(redirectTo);
+          router.replace("/en-attente");
           router.refresh();
           return;
         }
 
         setSuccessMsg(
-          "Compte créé avec succès ! Confirmez votre adresse via l'e-mail reçu puis connectez-vous au cockpit."
+          "⏳ Votre compte a été créé avec succès ! Confirmez votre adresse via l'e-mail reçu ; votre accès sera ensuite activé dès validation par le Super Admin d'UNIVEReSANTE RV."
         );
         setMode("login");
         setPassword("");

@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  Clock,
   Database,
   ExternalLink,
   Eye,
@@ -35,9 +36,11 @@ import { useAuth } from "@/components/auth/AuthProvider";
 import { createClient } from "@/lib/supabase/client";
 import {
   isSuperAdminEmail,
+  normalizeAccountStatus,
   normalizeUserRole,
   SUPER_ADMIN_EMAIL,
   USER_ROLE_LABELS,
+  type AccountStatus,
   type UserRole,
 } from "@/types/database";
 import { cn, getInitials } from "@/lib/utils";
@@ -47,6 +50,7 @@ interface ManagedUserRow {
   email: string;
   full_name: string | null;
   role: UserRole;
+  status: AccountStatus;
   created_at: string;
 }
 
@@ -138,30 +142,71 @@ export default function ParametresPage() {
     setLoadingUsers(true);
     setUsersMsg(null);
     try {
-      const { data, error } = await supabase
+      const queryRes = await supabase
         .from("profiles")
-        .select("id, email, full_name, role, created_at")
+        .select("id, email, full_name, role, status, created_at")
         .order("created_at", { ascending: false });
 
-      if (error) {
+      // Fallback si la colonne status n'existe pas encore (avant exécution migration 014)
+      if (
+        queryRes.error &&
+        queryRes.error.message.toLowerCase().includes("status")
+      ) {
+        const legacyRes = await supabase
+          .from("profiles")
+          .select("id, email, full_name, role, created_at")
+          .order("created_at", { ascending: false });
+
+        if (legacyRes.error) {
+          setUsersMsg({
+            type: "error",
+            text: `Impossible de charger les comptes : ${legacyRes.error.message}`,
+          });
+          return;
+        }
+
+        const legacyRows = (
+          (legacyRes.data as Array<{
+            id: string;
+            email: string;
+            full_name: string | null;
+            role: string | null;
+            created_at: string;
+          }>) ?? []
+        ).map((row) => ({
+          ...row,
+          role: normalizeUserRole(row.role, row.email),
+          status: "actif" as AccountStatus,
+        }));
+
+        setManagedUsers(legacyRows);
+        return;
+      }
+
+      if (queryRes.error) {
         setUsersMsg({
           type: "error",
-          text: `Impossible de charger les comptes : ${error.message}`,
+          text: `Impossible de charger les comptes : ${queryRes.error.message}`,
         });
         return;
       }
 
       const rows = (
-        (data as Array<{
+        (queryRes.data as Array<{
           id: string;
           email: string;
           full_name: string | null;
           role: string | null;
+          status?: string | null;
           created_at: string;
         }>) ?? []
       ).map((row) => ({
-        ...row,
+        id: row.id,
+        email: row.email,
+        full_name: row.full_name,
+        created_at: row.created_at,
         role: normalizeUserRole(row.role, row.email),
+        status: normalizeAccountStatus(row.status, row.email),
       }));
 
       setManagedUsers(rows);
@@ -219,6 +264,119 @@ export default function ParametresPage() {
       setUsersMsg({
         type: "success",
         text: `Droits mis à jour pour ${target.email} → ${USER_ROLE_LABELS[nextRole]}.`,
+      });
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const handleApprovePendingUser = async (
+    target: ManagedUserRow,
+    approvedRole: "editeur" | "lecteur"
+  ) => {
+    if (!canManageUsers) return;
+    const supabase = createClient();
+    if (!supabase) return;
+
+    setUpdatingUserId(target.id);
+    setUsersMsg(null);
+
+    try {
+      const { data: updatedRow, error } = await supabase
+        .from("profiles")
+        .update({ status: "actif", role: approvedRole })
+        .eq("id", target.id)
+        .select("id, role, status")
+        .maybeSingle();
+
+      if (error || !updatedRow) {
+        setUsersMsg({
+          type: "error",
+          text: error
+            ? `Impossible de valider ce compte (${error.message}). Vérifiez que la migration supabase/migrations/014_account_approval_status.sql a été exécutée.`
+            : "Validation refusée par Supabase RLS (0 ligne mise à jour). Exécutez supabase/migrations/014_account_approval_status.sql dans le SQL Editor.",
+        });
+        return;
+      }
+
+      setManagedUsers((prev) =>
+        prev.map((u) =>
+          u.id === target.id
+            ? { ...u, status: "actif", role: approvedRole }
+            : u
+        )
+      );
+      setUsersMsg({
+        type: "success",
+        text: `Compte validé pour ${target.email} → ${USER_ROLE_LABELS[approvedRole]}.`,
+      });
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const handleRejectOrDeleteUser = async (target: ManagedUserRow) => {
+    if (!canManageUsers || isSuperAdminEmail(target.email)) return;
+
+    setUpdatingUserId(target.id);
+    setUsersMsg(null);
+
+    try {
+      const response = await fetch("/api/admin/users", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ userId: target.id, email: target.email }),
+      });
+
+      const payload = (await response.json().catch(() => ({}))) as {
+        success?: boolean;
+        deleted?: boolean;
+        fallbackToRefuse?: boolean;
+        error?: string;
+      };
+
+      if (response.ok && payload.success) {
+        setManagedUsers((prev) => prev.filter((u) => u.id !== target.id));
+        setUsersMsg({
+          type: "success",
+          text: `Demande refusée et compte supprimé pour ${target.email}.`,
+        });
+        return;
+      }
+
+      // Fallback propre si SUPABASE_SERVICE_ROLE_KEY n'est pas configurée : marque status = 'refuse'
+      if (payload.fallbackToRefuse) {
+        const supabase = createClient();
+        if (supabase) {
+          const { data: refusedRow, error: refuseErr } = await supabase
+            .from("profiles")
+            .update({ status: "refuse", role: "lecteur" })
+            .eq("id", target.id)
+            .select("id, status")
+            .maybeSingle();
+
+          if (!refuseErr && refusedRow) {
+            setManagedUsers((prev) =>
+              prev.map((u) =>
+                u.id === target.id
+                  ? { ...u, status: "refuse", role: "lecteur" }
+                  : u
+              )
+            );
+            setUsersMsg({
+              type: "success",
+              text: `Accès refusé pour ${target.email} (statut passé à « refusé »).`,
+            });
+            return;
+          }
+        }
+      }
+
+      setUsersMsg({
+        type: "error",
+        text:
+          payload.error ||
+          `Impossible de refuser/supprimer le compte ${target.email}.`,
       });
     } finally {
       setUpdatingUserId(null);
@@ -284,23 +442,39 @@ export default function ParametresPage() {
     }
   };
 
+  const pendingUsers = useMemo(
+    () =>
+      managedUsers.filter(
+        (u) => !isSuperAdminEmail(u.email) && u.status === "en_attente"
+      ),
+    [managedUsers]
+  );
+
+  const activeUsers = useMemo(
+    () =>
+      managedUsers.filter(
+        (u) => isSuperAdminEmail(u.email) || u.status === "actif"
+      ),
+    [managedUsers]
+  );
+
   const filteredManagedUsers = useMemo(() => {
     const q = userSearch.trim().toLowerCase();
-    if (!q) return managedUsers;
-    return managedUsers.filter(
+    if (!q) return activeUsers;
+    return activeUsers.filter(
       (u) =>
         u.email.toLowerCase().includes(q) ||
         (u.full_name ?? "").toLowerCase().includes(q) ||
         USER_ROLE_LABELS[u.role].toLowerCase().includes(q)
     );
-  }, [managedUsers, userSearch]);
+  }, [activeUsers, userSearch]);
 
   const editorCount = useMemo(
     () =>
-      managedUsers.filter(
+      activeUsers.filter(
         (u) => u.role === "editeur" || u.role === "super_admin"
       ).length,
-    [managedUsers]
+    [activeUsers]
   );
 
   const handleSaveGemini = (e: React.FormEvent) => {
@@ -699,9 +873,15 @@ export default function ParametresPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {pendingUsers.length > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">
+                  <Clock className="h-3.5 w-3.5 text-amber-600" />
+                  {pendingUsers.length} en attente
+                </span>
+              )}
               <span className="rounded-full bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#0B1E36] ring-1 ring-[#E2E8F0]">
-                {managedUsers.length} compte{managedUsers.length > 1 ? "s" : ""}{" "}
-                · {editorCount} éditeur{editorCount > 1 ? "s" : ""}
+                {activeUsers.length} actif{activeUsers.length > 1 ? "s" : ""} ·{" "}
+                {editorCount} éditeur{editorCount > 1 ? "s" : ""}
               </span>
               <button
                 type="button"
@@ -721,6 +901,125 @@ export default function ParametresPage() {
           </div>
 
           <div className="mt-5 space-y-5">
+            {/* SECTION DÉDIÉE : Demandes d'accès en attente de validation Super-Admin */}
+            <div
+              className={cn(
+                "rounded-2xl border p-4 sm:p-5 space-y-3.5",
+                pendingUsers.length > 0
+                  ? "border-amber-300/80 bg-gradient-to-br from-amber-50/80 via-white to-[#FFFBEB]/60"
+                  : "border-[#E2E8F0] bg-[#F8FAFC]/70"
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={cn(
+                      "flex h-8 w-8 items-center justify-center rounded-lg",
+                      pendingUsers.length > 0
+                        ? "bg-amber-500 text-white shadow-sm"
+                        : "bg-[#E2E8F0] text-[#64748B]"
+                    )}
+                  >
+                    <Clock className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h3 className="font-display text-sm font-bold text-[#0B1E36]">
+                      👥 Demandes d&apos;accès en attente ({pendingUsers.length})
+                    </h3>
+                    <p className="text-[11px] text-[#64748B]">
+                      Nouveaux comptes inscrits via le portail public en attente
+                      de votre approbation.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {pendingUsers.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-[#CBD5E1] bg-white/80 px-4 py-3 text-xs text-[#64748B]">
+                  Aucune demande d&apos;accès en attente pour le moment.
+                </p>
+              ) : (
+                <div className="divide-y divide-amber-200/70 overflow-hidden rounded-xl border border-amber-200/90 bg-white">
+                  {pendingUsers.map((pending) => {
+                    const isUpdating = updatingUserId === pending.id;
+                    const displayName =
+                      pending.full_name?.trim() ||
+                      pending.email.split("@")[0] ||
+                      "Utilisateur";
+                    const createdLabel = pending.created_at
+                      ? new Intl.DateTimeFormat("fr-FR", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        }).format(new Date(pending.created_at))
+                      : "—";
+
+                    return (
+                      <div
+                        key={pending.id}
+                        className="flex flex-col gap-3 px-4 py-3.5 lg:flex-row lg:items-center lg:justify-between"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-500 text-xs font-bold text-white">
+                            {getInitials(displayName)}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="truncate text-sm font-semibold text-[#0B1E36]">
+                                {displayName}
+                              </p>
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                                En attente
+                              </span>
+                            </div>
+                            <p className="truncate text-xs text-[#64748B]">
+                              {pending.email} · Demandé le {createdLabel}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* 3 actions rapides : Valider Éditeur / Valider Lecteur / Refuser & Supprimer */}
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {isUpdating && (
+                            <Loader2 className="h-4 w-4 animate-spin text-[#00A3E0]" />
+                          )}
+                          <button
+                            type="button"
+                            disabled={isUpdating}
+                            onClick={() =>
+                              void handleApprovePendingUser(pending, "editeur")
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                          >
+                            ✅ Valider comme Éditeur
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isUpdating}
+                            onClick={() =>
+                              void handleApprovePendingUser(pending, "lecteur")
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#0284C7] px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-[#0369A1] disabled:opacity-50"
+                          >
+                            👁️ Valider comme Lecteur
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isUpdating}
+                            onClick={() =>
+                              void handleRejectOrDeleteUser(pending)
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-[11px] font-semibold text-red-700 transition hover:bg-red-600 hover:text-white disabled:opacity-50"
+                          >
+                            ❌ Refuser / Supprimer
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             {/* Formulaire d'invitation par e-mail (Super-Admin exclusif) */}
             <form
               onSubmit={handleSendInvite}
@@ -847,16 +1146,21 @@ export default function ParametresPage() {
               )}
             </form>
 
-            {/* Recherche rapide */}
-            <div className="relative max-w-md">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
-              <input
-                type="text"
-                value={userSearch}
-                onChange={(e) => setUserSearch(e.target.value)}
-                placeholder="Filtrer par email, nom ou rôle…"
-                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 pl-10 pr-3 text-xs sm:text-sm text-[#0B1E36] placeholder:text-[#94A3B8] focus:border-[#00A3E0] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A3E0]/20"
-              />
+            {/* Liste des comptes déjà actifs + recherche rapide */}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <h3 className="font-display text-sm font-bold text-[#0B1E36]">
+                Comptes actifs ({activeUsers.length})
+              </h3>
+              <div className="relative w-full max-w-md">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+                <input
+                  type="text"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  placeholder="Filtrer les comptes actifs par email, nom ou rôle…"
+                  className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 pl-10 pr-3 text-xs sm:text-sm text-[#0B1E36] placeholder:text-[#94A3B8] focus:border-[#00A3E0] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A3E0]/20"
+                />
+              </div>
             </div>
 
             {usersMsg && (

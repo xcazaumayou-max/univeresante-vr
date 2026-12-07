@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseConfig } from "./config";
+import { isSuperAdminEmail } from "@/types/database";
 
 interface CookieToSet {
   name: string;
@@ -8,12 +9,28 @@ interface CookieToSet {
   options: CookieOptions;
 }
 
-const PUBLIC_PATHS = ["/login", "/auth/callback", "/set-password"];
+const PUBLIC_PATHS = [
+  "/login",
+  "/auth/callback",
+  "/set-password",
+  "/api/notify-signup",
+];
 
-function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some(
+const PENDING_ALLOWED_PATHS = [
+  "/en-attente",
+  "/auth/callback",
+  "/set-password",
+  "/api/notify-signup",
+];
+
+function matchesPathList(pathname: string, list: string[]): boolean {
+  return list.some(
     (path) => pathname === path || pathname.startsWith(`${path}/`)
   );
+}
+
+function isPublicPath(pathname: string): boolean {
+  return matchesPathList(pathname, PUBLIC_PATHS);
 }
 
 export async function updateSession(request: NextRequest) {
@@ -86,12 +103,51 @@ export async function updateSession(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Utilisateur déjà connecté accédant à /login : redirection automatique vers l'accueil '/'
-  if (user && pathname === "/login") {
-    const homeUrl = request.nextUrl.clone();
-    homeUrl.pathname = "/";
-    homeUrl.search = "";
-    return NextResponse.redirect(homeUrl);
+  // Vérification du statut d'approbation (en_attente / refuse) pour tout utilisateur connecté hors Super-Admin
+  if (user) {
+    let isPendingOrRefused = false;
+
+    if (!isSuperAdminEmail(user.email)) {
+      const { data: profileRow, error: profileErr } = await supabase
+        .from("profiles")
+        .select("status")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (!profileErr && profileRow) {
+        const status = (profileRow as { status?: string | null }).status;
+        if (status === "en_attente" || status === "refuse") {
+          isPendingOrRefused = true;
+        }
+      }
+    }
+
+    if (isPendingOrRefused) {
+      if (!matchesPathList(pathname, PENDING_ALLOWED_PATHS)) {
+        if (pathname.startsWith("/api/")) {
+          return NextResponse.json(
+            {
+              error:
+                "Votre compte est en attente de validation par le Super Admin.",
+            },
+            { status: 403 }
+          );
+        }
+        const pendingUrl = request.nextUrl.clone();
+        pendingUrl.pathname = "/en-attente";
+        pendingUrl.search = "";
+        return NextResponse.redirect(pendingUrl);
+      }
+      return supabaseResponse;
+    }
+
+    // Compte actif (ou Super-Admin) accédant à /login ou /en-attente -> redirection vers l'accueil
+    if (pathname === "/login" || pathname === "/en-attente") {
+      const homeUrl = request.nextUrl.clone();
+      homeUrl.pathname = "/accueil";
+      homeUrl.search = "";
+      return NextResponse.redirect(homeUrl);
+    }
   }
 
   return supabaseResponse;
