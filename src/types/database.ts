@@ -2,8 +2,6 @@ export const SUPER_ADMIN_EMAIL = "admin@univeresante.fr" as const;
 
 export type UserRole = "lecteur" | "editeur" | "super_admin";
 
-export type AccountStatus = "en_attente" | "actif" | "refuse";
-
 export function isSuperAdminEmail(email?: string | null): boolean {
   return (email ?? "").trim().toLowerCase() === SUPER_ADMIN_EMAIL;
 }
@@ -17,17 +15,6 @@ export function normalizeUserRole(
     return "editeur";
   }
   return "lecteur";
-}
-
-export function normalizeAccountStatus(
-  raw?: string | null,
-  email?: string | null
-): AccountStatus {
-  if (isSuperAdminEmail(email)) return "actif";
-  if (raw === "actif" || raw === "refuse" || raw === "en_attente") {
-    return raw;
-  }
-  return "en_attente";
 }
 
 export type VrStatus =
@@ -73,7 +60,6 @@ export interface Profile {
   email: string;
   full_name: string | null;
   role: UserRole;
-  status?: AccountStatus;
   institution: string | null;
   specialty: string | null;
   avatar_url: string | null;
@@ -422,10 +408,4 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   lecteur: "Lecteur (Lecture seule)",
   editeur: "Éditeur pédagogique (Édition complète)",
   super_admin: "Super-Administrateur",
-};
-
-export const ACCOUNT_STATUS_LABELS: Record<AccountStatus, string> = {
-  en_attente: "En attente de validation",
-  actif: "Compte actif",
-  refuse: "Accès refusé",
 };

@@ -14,9 +14,7 @@ import { createClient } from "@/lib/supabase/client";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import {
   isSuperAdminEmail,
-  normalizeAccountStatus,
   normalizeUserRole,
-  type AccountStatus,
   type Profile,
   type UserRole,
 } from "@/types/database";
@@ -25,8 +23,7 @@ interface AuthContextValue {
   user: User | null;
   profile: Profile | null;
   role: UserRole;
-  accountStatus: AccountStatus;
-  /** Droits d'édition complets sur les 4 onglets cliniques ('editeur' ou 'super_admin' avec compte actif) */
+  /** Droits d'édition complets sur les 4 onglets cliniques ('editeur' ou 'super_admin') */
   canEdit: boolean;
   /** Alias historique de canEdit pour débloquer l'édition sur les 4 onglets */
   isAdmin: boolean;
@@ -72,11 +69,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         row.role,
         authUser.email ?? row.email
       );
-      const effectiveStatus: AccountStatus = superAdmin
-        ? "actif"
-        : row.status !== undefined && row.status !== null
-        ? normalizeAccountStatus(row.status, authUser.email ?? row.email)
-        : "actif";
 
       // Si le compte super-admin n'a pas encore 'super_admin' en base, tente une synchro silencieuse
       if (superAdmin && row.role !== "super_admin") {
@@ -89,12 +81,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setProfile({
         ...row,
         role: effectiveRole,
-        status: effectiveStatus,
       });
       return;
     }
 
-    // Fallback sécurisé : 'super_admin'/'actif' pour admin@univeresante.fr, sinon 'lecteur'/'en_attente'
+    // Fallback sécurisé : 'super_admin' pour admin@univeresante.fr, 'lecteur' strict pour tout autre compte
     setProfile({
       id: authUser.id,
       email: authUser.email ?? "",
@@ -103,7 +94,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         authUser.email?.split("@")[0] ??
         "Utilisateur",
       role: superAdmin ? "super_admin" : "lecteur",
-      status: superAdmin ? "actif" : "en_attente",
       institution:
         (authUser.user_metadata?.institution as string | undefined) ?? null,
       specialty:
@@ -239,15 +229,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const role: UserRole = isSuperAdmin
     ? "super_admin"
     : normalizeUserRole(profile?.role, user?.email ?? profile?.email);
-  const accountStatus: AccountStatus = isSuperAdmin
-    ? "actif"
-    : profile?.status !== undefined
-    ? normalizeAccountStatus(profile.status, user?.email ?? profile?.email)
-    : "en_attente";
-  const canEdit =
-    Boolean(user) &&
-    accountStatus === "actif" &&
-    (role === "editeur" || role === "super_admin");
+  const canEdit = Boolean(user) && (role === "editeur" || role === "super_admin");
   const isAdmin = canEdit;
 
   const value = useMemo<AuthContextValue>(
@@ -255,7 +237,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       profile,
       role,
-      accountStatus,
       canEdit,
       isAdmin,
       isSuperAdmin,
@@ -271,7 +252,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       profile,
       role,
-      accountStatus,
       canEdit,
       isAdmin,
       isSuperAdmin,

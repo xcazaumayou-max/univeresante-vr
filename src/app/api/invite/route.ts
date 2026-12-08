@@ -144,8 +144,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // 5. Synchronisation immédiate dans public.profiles avec le rôle choisi et status = 'actif'
-    //    (les comptes invités directement par le Super-Admin sont pré-approuvés)
+    // 5. Synchronisation immédiate dans public.profiles avec le rôle choisi
+    //    (garantit l'apparition instantanée dans la liste des utilisateurs)
     const invitedUser = inviteData.user;
     if (invitedUser?.id) {
       const defaultName = rawEmail.split("@")[0] || "Collaborateur";
@@ -157,27 +157,17 @@ export async function POST(request: Request) {
             email: rawEmail,
             full_name: defaultName,
             role: targetRole,
-            status: "actif",
           },
           { onConflict: "id" }
         );
 
       if (profileUpsertError) {
-        const lowerErr = profileUpsertError.message.toLowerCase();
-        // Fallback si la colonne status n'existe pas encore (avant migration 014)
-        if (lowerErr.includes("status")) {
-          await supabaseAdmin.from("profiles").upsert(
-            {
-              id: invitedUser.id,
-              email: rawEmail,
-              full_name: defaultName,
-              role: targetRole,
-            },
-            { onConflict: "id" }
-          );
-        } else if (
+        // Fallback si la contrainte DB n'a pas encore 'editeur' (avant exécution migration 011/012)
+        if (
           targetRole === "editeur" &&
-          lowerErr.includes("profiles_role_check")
+          profileUpsertError.message
+            .toLowerCase()
+            .includes("profiles_role_check")
         ) {
           await supabaseAdmin.from("profiles").upsert(
             {
