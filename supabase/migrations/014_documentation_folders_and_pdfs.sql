@@ -168,3 +168,19 @@ create policy "doc_pdfs_delete_admin"
     bucket_id = 'documentation-pdfs'
     and public.is_documentation_admin()
   );
+
+-- 8. Droits GRANT explicites pour le rôle PostgreSQL `authenticated` + rechargement du cache PostgREST
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on table public.doc_folders to authenticated;
+grant select, insert, update, delete on table public.doc_files to authenticated;
+grant execute on function public.is_documentation_admin() to authenticated;
+
+-- Force PostgREST à recharger immédiatement le cache de schéma (évite l'erreur PGRST205)
+notify pgrst, 'reload schema';
+
+-- 9. Vérification immédiate des tables et politiques créées
+select tablename, policyname, cmd, roles
+from pg_policies
+where schemaname = 'public'
+  and tablename in ('doc_folders', 'doc_files')
+order by tablename, policyname;

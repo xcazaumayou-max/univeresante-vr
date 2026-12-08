@@ -19,6 +19,7 @@ import {
   Loader2,
   MoreVertical,
   Pencil,
+  RefreshCw,
   Search,
   Trash2,
   Upload,
@@ -73,6 +74,14 @@ function isPdfFile(file: File): boolean {
   );
 }
 
+interface SupabaseFetchErrorDetail {
+  table: string;
+  code: string;
+  message: string;
+  details?: string | null;
+  hint?: string | null;
+}
+
 export default function DocumentationPage() {
   const { user, role, isSuperAdmin, supabaseConfigured } = useAuth();
 
@@ -82,7 +91,9 @@ export default function DocumentationPage() {
   const [folders, setFolders] = useState<DocFolder[]>([]);
   const [files, setFiles] = useState<DocFile[]>([]);
   const [loading, setLoading] = useState(true);
-  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [fetchErrors, setFetchErrors] = useState<SupabaseFetchErrorDetail[]>(
+    []
+  );
 
   // Navigation & affichage Explorateur
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
@@ -141,7 +152,7 @@ export default function DocumentationPage() {
   }, [openMenuKey]);
 
   const fetchTree = useCallback(async () => {
-    setFetchError(null);
+    setFetchErrors([]);
     if (!supabaseConfigured) {
       setLoading(false);
       return;
@@ -165,19 +176,30 @@ export default function DocumentationPage() {
           .order("name", { ascending: true }),
       ]);
 
-      if (foldersRes.error || filesRes.error) {
-        const msg =
-          foldersRes.error?.message || filesRes.error?.message || "";
-        if (
-          msg.toLowerCase().includes("doc_folders") ||
-          msg.toLowerCase().includes("doc_files")
-        ) {
-          setFetchError(
-            "Les tables `public.doc_folders` et `public.doc_files` ne sont pas encore créées dans Supabase. Exécutez `supabase/migrations/014_documentation_folders_and_pdfs.sql` dans le SQL Editor."
-          );
-        } else {
-          setFetchError(msg);
-        }
+      const nextErrors: SupabaseFetchErrorDetail[] = [];
+
+      if (foldersRes.error) {
+        nextErrors.push({
+          table: "public.doc_folders",
+          code: foldersRes.error.code || "UNKNOWN",
+          message: foldersRes.error.message || "Erreur sans message",
+          details: foldersRes.error.details,
+          hint: foldersRes.error.hint,
+        });
+      }
+
+      if (filesRes.error) {
+        nextErrors.push({
+          table: "public.doc_files",
+          code: filesRes.error.code || "UNKNOWN",
+          message: filesRes.error.message || "Erreur sans message",
+          details: filesRes.error.details,
+          hint: filesRes.error.hint,
+        });
+      }
+
+      if (nextErrors.length > 0) {
+        setFetchErrors(nextErrors);
         return;
       }
 
@@ -959,18 +981,76 @@ export default function DocumentationPage() {
         </div>
       </section>
 
-      {fetchError && (
+      {fetchErrors.length > 0 && (
         <div
           role="alert"
-          className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900"
+          className="rounded-2xl border border-red-200 bg-red-50/90 p-4 text-xs text-red-900 space-y-3"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
-          <span>{fetchError}</span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-bold text-red-800">
+              <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+              <span>Erreur Supabase lors du chargement de la Documentation</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void fetchTree()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-red-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50"
+            >
+              <RefreshCw className="h-3 w-3" />
+              Réessayer
+            </button>
+          </div>
+
+          <div className="space-y-2">
+            {fetchErrors.map((err, idx) => (
+              <div
+                key={`${err.table}-${idx}`}
+                className="rounded-xl border border-red-200/80 bg-white/90 p-3 font-mono text-[11px] text-[#0B1E36] space-y-1"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded bg-red-100 px-1.5 py-0.5 font-bold text-red-700">
+                    code: {err.code}
+                  </span>
+                  <span className="font-semibold text-[#0B1E36]">
+                    {err.table}
+                  </span>
+                </div>
+                <p className="whitespace-pre-wrap text-red-800">
+                  message: {err.message}
+                </p>
+                {err.details && (
+                  <p className="text-[#475569]">details: {err.details}</p>
+                )}
+                {err.hint && (
+                  <p className="text-[#0369A1]">hint: {err.hint}</p>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <p className="text-[11px] text-red-800/90">
+            Session actuelle :{" "}
+            <code className="rounded bg-white/80 px-1.5 py-0.5 font-mono">
+              {user?.email ?? "non connecté"}
+            </code>{" "}
+            · Rôle actif :{" "}
+            <code className="rounded bg-white/80 px-1.5 py-0.5 font-mono">
+              {role}
+            </code>{" "}
+            — Si le code est <code className="font-mono font-bold">PGRST205</code>{" "}
+            (cache schéma PostgREST) ou{" "}
+            <code className="font-mono font-bold">42501</code> (droits GRANT/RLS),
+            ré-exécutez{" "}
+            <code className="font-mono">
+              supabase/migrations/014_documentation_folders_and_pdfs.sql
+            </code>{" "}
+            incluant <code className="font-mono">NOTIFY pgrst, &apos;reload schema&apos;;</code>.
+          </p>
         </div>
       )}
 
       {/* Zone de Glisser-Déposer PDF (Admin uniquement, active à chaque niveau) */}
-      {isDocAdmin && !fetchError && (
+      {isDocAdmin && fetchErrors.length === 0 && (
         <div
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
