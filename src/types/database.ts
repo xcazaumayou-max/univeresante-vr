@@ -11,7 +11,13 @@ export function normalizeUserRole(
   email?: string | null
 ): UserRole {
   if (isSuperAdminEmail(email)) return "super_admin";
-  if (raw === "editeur" || raw === "admin" || raw === "super_admin") {
+  const normalized = (raw ?? "").trim().toLowerCase();
+  if (
+    normalized === "editeur" ||
+    normalized === "editor" ||
+    normalized === "admin" ||
+    normalized === "super_admin"
+  ) {
     return "editeur";
   }
   return "lecteur";

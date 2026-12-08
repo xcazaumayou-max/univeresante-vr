@@ -83,10 +83,11 @@ interface SupabaseFetchErrorDetail {
 }
 
 export default function DocumentationPage() {
-  const { user, role, isSuperAdmin, supabaseConfigured } = useAuth();
+  const { user, role, canEdit, isSuperAdmin, supabaseConfigured } = useAuth();
 
-  // Droits d'écriture strictement réservés aux administrateurs (admin / super_admin)
-  const isDocAdmin = isSuperAdmin || role === "super_admin";
+  // Droits d'écriture autorisés aux éditeurs, administrateurs et super-administrateur
+  const canManageDocs =
+    canEdit || isSuperAdmin || role === "editeur" || role === "super_admin";
 
   const [folders, setFolders] = useState<DocFolder[]>([]);
   const [files, setFiles] = useState<DocFile[]>([]);
@@ -429,7 +430,7 @@ export default function DocumentationPage() {
   // ADMIN : Créer un nouveau dossier dans le dossier courant
   const handleCreateFolder = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isDocAdmin) return;
+    if (!canManageDocs) return;
 
     const cleanName = newFolderName.trim();
     if (!cleanName) return;
@@ -470,7 +471,7 @@ export default function DocumentationPage() {
 
   // ADMIN : Importer un ou plusieurs PDF dans le dossier courant
   const handleUploadFiles = async (fileList: FileList | File[]) => {
-    if (!isDocAdmin) return;
+    if (!canManageDocs) return;
     const selected = Array.from(fileList);
     if (selected.length === 0) return;
 
@@ -589,7 +590,7 @@ export default function DocumentationPage() {
   // ADMIN : Renommer un dossier ou un PDF
   const handleConfirmRename = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isDocAdmin || !renameTarget) return;
+    if (!canManageDocs || !renameTarget) return;
 
     const cleanName = renameValue.trim();
     if (!cleanName) return;
@@ -648,7 +649,7 @@ export default function DocumentationPage() {
 
   // ADMIN : Supprimer un dossier (avec cascade Storage + DB) ou un PDF
   const handleConfirmDelete = async () => {
-    if (!isDocAdmin || !deleteTarget) return;
+    if (!canManageDocs || !deleteTarget) return;
     const supabase = createClient();
     if (!supabase) return;
 
@@ -725,14 +726,14 @@ export default function DocumentationPage() {
 
   // Drag & Drop handlers sur tout l'explorateur (Admin uniquement)
   const handleDragOver = (e: React.DragEvent) => {
-    if (!isDocAdmin) return;
+    if (!canManageDocs) return;
     e.preventDefault();
     e.stopPropagation();
     if (!isDraggingOver) setIsDraggingOver(true);
   };
 
   const handleDragLeave = (e: React.DragEvent) => {
-    if (!isDocAdmin) return;
+    if (!canManageDocs) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
@@ -740,7 +741,7 @@ export default function DocumentationPage() {
   };
 
   const handleDrop = (e: React.DragEvent) => {
-    if (!isDocAdmin) return;
+    if (!canManageDocs) return;
     e.preventDefault();
     e.stopPropagation();
     setIsDraggingOver(false);
@@ -783,7 +784,7 @@ export default function DocumentationPage() {
       )}
 
       {/* Input fichier PDF masqué (Admin uniquement) */}
-      {isDocAdmin && (
+      {canManageDocs && (
         <input
           ref={fileInputRef}
           type="file"
@@ -823,7 +824,7 @@ export default function DocumentationPage() {
           </div>
 
           {/* Actions Admin uniquement */}
-          {isDocAdmin && (
+          {canManageDocs && (
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
@@ -1050,7 +1051,7 @@ export default function DocumentationPage() {
       )}
 
       {/* Zone de Glisser-Déposer PDF (Admin uniquement, active à chaque niveau) */}
-      {isDocAdmin && fetchErrors.length === 0 && (
+      {canManageDocs && fetchErrors.length === 0 && (
         <div
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
@@ -1099,7 +1100,7 @@ export default function DocumentationPage() {
         onDrop={handleDrop}
         className={cn(
           "min-h-[340px] rounded-2xl border bg-white p-5 shadow-card transition-all",
-          isDraggingOver && isDocAdmin
+          isDraggingOver && canManageDocs
             ? "border-[#00A3E0] ring-2 ring-[#00A3E0]/25"
             : "border-[#E2E8F0]"
         )}
@@ -1144,9 +1145,9 @@ export default function DocumentationPage() {
             <p className="mt-1 max-w-md text-xs text-[#64748B]">
               {isSearching
                 ? "Essayez un autre mot-clé ou effacez la recherche pour parcourir les dossiers."
-                : isDocAdmin
+                : canManageDocs
                 ? "Créez un sous-dossier ou glissez-déposez un ou plusieurs fichiers PDF ci-dessus pour alimenter ce dossier."
-                : "Les guides et documents PDF ajoutés par les administrateurs apparaîtront ici."}
+                : "Les guides et documents PDF ajoutés par les éditeurs et administrateurs apparaîtront ici."}
             </p>
           </div>
         ) : viewMode === "grid" ? (
@@ -1177,7 +1178,7 @@ export default function DocumentationPage() {
                       <Folder className="h-5 w-5" />
                     </div>
 
-                    {isDocAdmin && (
+                    {canManageDocs && (
                       <div className="relative">
                         <button
                           type="button"
@@ -1277,7 +1278,7 @@ export default function DocumentationPage() {
                         </span>
                       </div>
 
-                      {isDocAdmin && (
+                      {canManageDocs && (
                         <div className="relative">
                           <button
                             type="button"
@@ -1437,7 +1438,7 @@ export default function DocumentationPage() {
                         className="py-3 pl-3 pr-2 text-right"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {isDocAdmin && (
+                        {canManageDocs && (
                           <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
@@ -1528,7 +1529,7 @@ export default function DocumentationPage() {
                               <Download className="h-3.5 w-3.5" />
                             )}
                           </button>
-                          {isDocAdmin && (
+                          {canManageDocs && (
                             <>
                               <button
                                 type="button"
@@ -1577,7 +1578,7 @@ export default function DocumentationPage() {
       />
 
       {/* Modal Nouveau dossier (Admin uniquement) */}
-      {isDocAdmin && createFolderOpen && (
+      {canManageDocs && createFolderOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"
@@ -1653,7 +1654,7 @@ export default function DocumentationPage() {
       )}
 
       {/* Modal Renommer (Admin uniquement) */}
-      {isDocAdmin && renameTarget && (
+      {canManageDocs && renameTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"
@@ -1724,7 +1725,7 @@ export default function DocumentationPage() {
       )}
 
       {/* Modal Confirmation Suppression (Admin uniquement) */}
-      {isDocAdmin && deleteTarget && (
+      {canManageDocs && deleteTarget && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"
