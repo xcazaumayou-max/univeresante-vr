@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   FileSearch,
   FolderHeart,
   Glasses,
@@ -62,6 +63,15 @@ export const MAIN_NAV_ITEMS: NavItem[] = [
     shortDescription: "Examens cliniques WebP et visionneuse plein écran",
     href: "/mediatheque",
     icon: FolderHeart,
+    accent: "cyan",
+  },
+  {
+    id: "documentation",
+    label: "Documentation",
+    shortLabel: "Documentation",
+    shortDescription: "Arborescence documentaire, guides et procédures PDF",
+    href: "/documentation",
+    icon: BookOpen,
     accent: "cyan",
   },
 ];

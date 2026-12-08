@@ -121,10 +121,10 @@ export function TopNavbar() {
           </span>
         </Link>
 
-        {/* CENTRE : 5 onglets compacts en une seule ligne (md et +) */}
+        {/* CENTRE : 6 onglets compacts en une seule ligne (md et +) */}
         <nav
           aria-label="Navigation principale"
-          className="hidden md:flex h-full min-w-0 items-center gap-1 lg:gap-1.5"
+          className="hidden md:flex h-full min-w-0 items-center gap-0.5 lg:gap-1"
         >
           {MAIN_NAV_ITEMS.map((item) => {
             const Icon = item.icon;
@@ -143,7 +143,7 @@ export function TopNavbar() {
               >
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 lg:px-3 py-1.5 text-xs font-medium tracking-tight transition-all",
+                    "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2 lg:px-2.5 py-1.5 text-xs font-medium tracking-tight transition-all",
                     isActive
                       ? "bg-[#00A3E0]/15 font-semibold text-white ring-1 ring-[#00A3E0]/40"
                       : "group-hover:bg-white/[0.06]"

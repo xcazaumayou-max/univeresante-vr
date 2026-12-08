@@ -404,6 +404,24 @@ export interface PromptLibraryItem {
   updated_at: string;
 }
 
+export interface DocFolder {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface DocFile {
+  id: string;
+  name: string;
+  folder_id: string | null;
+  storage_path: string;
+  file_size: number;
+  uploaded_by: string | null;
+  created_at: string;
+}
+
 export const USER_ROLE_LABELS: Record<UserRole, string> = {
   lecteur: "Lecteur (Lecture seule)",
   editeur: "Éditeur pédagogique (Édition complète)",
