@@ -1,0 +1,845 @@
+import {
+  getSddFamilyByNumber,
+  normalizeEcosCompetence,
+  type EcosCase,
+  type EcosCompetence,
+  type SddFamily,
+} from "@/types/database";
+import { OFFICIAL_R2C_SDD_CATALOG } from "@/lib/vr-production/sdd-data-356";
+import { formatSddCode } from "@/lib/vr-production/constants";
+import type { EcosCriterionItem } from "@/lib/ecos/types";
+
+export const STECOS_GEMINI_MODEL = "gemini-2.5-flash";
+
+export type StecosPsFormat =
+  | "Personnage interprété"
+  | "Dossier médical"
+  | "Mannequin";
+
+export interface StecosConditionalRow {
+  id: string;
+  action_question_etudiant: string;
+  reaction_reponse_ps: string;
+}
+
+export interface StecosClinicalItem {
+  id: string;
+  libelle: string;
+  criteres_acceptation: string;
+}
+
+export interface StecosCommunicationItem {
+  id: string;
+  libelle: string;
+  niveau_0: string;
+  niveau_0_25: string;
+  niveau_0_5: string;
+  niveau_0_75: string;
+  niveau_1: string;
+}
+
+export interface StecosGlobalPerformanceLevel {
+  score: 0 | 1 | 2 | 3 | 4;
+  label: string;
+  descripteur: string;
+}
+
+export interface StecosStation {
+  savedCaseId?: string;
+  informations_et_liens: {
+    titre_station: string;
+    sdd_numero: number;
+    sdd_code: string;
+    sdd_intitule: string;
+    sdd_famille: SddFamily;
+    domaine_principal: EcosCompetence;
+    domaine_secondaire: EcosCompetence | null;
+    specialite: string;
+    items_r2c: string[];
+    tranche_age: string;
+    lieu_de_soins: string;
+  };
+  synopsis: {
+    etudiant: {
+      role: string;
+      lieu: string;
+      contexte_clinique: string;
+      consignes_vous_devez: string[];
+      consignes_vous_ne_devez_pas: string[];
+    };
+    examinateur: {
+      explication_scenario: string;
+      consignes_examinateur: string;
+    };
+    participant_standardise: {
+      format: StecosPsFormat;
+      installation: string;
+      histoire_clinique: string;
+      attitude_etat_esprit: string;
+      phrase_demarrage: string;
+      phrases_relance: string[];
+      tableau_conditionnel: StecosConditionalRow[];
+      reponses_neutres_imprevues: string;
+    };
+    documents_et_materiel: {
+      documents_debut: string[];
+      documents_en_cours: string[];
+      accessoires_materiel: string[];
+    };
+  };
+  grille_evaluation: {
+    aptitudes_cliniques: StecosClinicalItem[];
+    communication_attitudes: StecosCommunicationItem[];
+    performance_globale: StecosGlobalPerformanceLevel[];
+  };
+}
+
+export interface StecosGenerationParams {
+  apiKey: string;
+  sddNumber: number;
+  primaryCompetence: EcosCompetence;
+  secondaryCompetence: EcosCompetence | null;
+  specialty: string;
+  additionalContext?: string;
+  referenceCases?: EcosCase[];
+}
+
+// =============================================================================
+// PROMPT SYSTÈME INTERNE CACHÉ (Vadémécum ECOS officiel & Modèle STECOS)
+// Strictement encapsulé côté code — jamais affiché ni exposé dans l'interface.
+// =============================================================================
+const HIDDEN_STECOS_SYSTEM_PROMPT = `Tu es un expert reconnu en pédagogie médicale universitaire française et en conception d'ECOS nationaux (Réforme du 2e Cycle des études médicales — R2C), maîtrisant parfaitement le Vadémécum officiel des ECOS (UNESS / CNG / Conférence des Doyens) et le modèle structuré STECOS.
+
+MISSION :
+Concevoir de toutes pièces une station ECOS nationale complète, médicalement irréprochable, conforme aux recommandations françaises en vigueur (HAS, Collèges nationaux), rigoureusement calibrée selon le modèle STECOS et les règles docimologiques du Vadémécum ECOS.
+
+RÈGLES IMPÉRATIVES DU VADÉMÉCUM ECOS & MODÈLE STECOS :
+1. CONTRAINTE TEMPORELLE STRICTE :
+   - La station est calibrée pour exactement 8 MINUTES (lecture de la vignette porte incluse, soit ~1 min de lecture + 7 min de réalisation).
+   - L'examinateur reste STRICTEMENT SILENCIEUX et observateur : AUCUNE question orale de l'examinateur n'est autorisée (sauf remise silencieuse d'un document prévu à un moment précis).
+2. INFORMATIONS & LIENS :
+   - Titre clinique clair et évocateur (sans dévoiler le diagnostic si la compétence est diagnostique).
+   - Ancrage exact sur la SDD demandée (numéro, intitulé officiel, famille), le domaine principal (et le domaine secondaire éventuel), la spécialité, les items R2C pertinents (avec leur numéro officiel), la tranche d'âge et le lieu de soins précis.
+3. SYNOPSIS — ÉTUDIANT ÉVALUÉ :
+   - Rôle précis de l'étudiant (ex : « Vous êtes interne / externe de médecine générale… »).
+   - Lieu précis et contexte clinique concis, réaliste et lisible en 45 secondes.
+   - Consignes explicites et sans ambiguïté formulées en deux listes distinctes :
+     * « Vous devez… » (tâches attendues pendant les 8 minutes).
+     * « Vous ne devez pas… » (limites claires : ex. ne pas réaliser d'examen gynécologique, ne pas prescrire de traitement médicamenteux si hors périmètre, etc.).
+4. SYNOPSIS — EXAMINATEUR :
+   - Explication pédagogique et clinique complète du scénario (diagnostic sous-jacent, objectifs docimologiques, pièges classiques).
+   - Consignes strictes réservées à l'examinateur (posture neutre, absence de question orale, moment exact de remise des documents éventuels, gestion du chronomètre).
+5. SYNOPSIS — PARTICIPANT STANDARDISÉ (PS) :
+   - Format : exactement l'une des 3 valeurs : "Personnage interprété", "Dossier médical", ou "Mannequin".
+   - Installation physique / mise en scène précise dans la salle.
+   - Histoire clinique détaillée et cohérente (antécédents, traitements, mode de vie, histoire de la maladie actuelle).
+   - Attitude et état d'esprit (émotion, posture, débit de parole, préoccupations cachées).
+   - Phrase de démarrage exacte (prononcée dès l'entrée de l'étudiant).
+   - 2 à 4 phrases de relance standardisées (si l'étudiant bloque ou s'écarte).
+   - Tableau conditionnel structuré (6 à 10 lignes) : « Action / Question de l'étudiant » → « Réaction / Réponse précise du PS ».
+   - Réponses neutres standardisées à donner face aux questions imprévues (pour ne pas induire l'étudiant en erreur).
+6. SYNOPSIS — DOCUMENTS ET MATÉRIEL :
+   - Documents remis au début de la station (vignette porte, dossier initial…).
+   - Documents remis en cours de station (constantes, biologie, ECG, imagerie, uniquement si demandés ou à un jalon précis).
+   - Accessoires et matériel nécessaires dans la salle.
+7. GRILLE D'ÉVALUATION — 12 À 20 ÉLÉMENTS STRICTEMENT AU TOTAL (Aptitudes cliniques + Communication/attitudes) :
+   - APTITUDES CLINIQUES ET TECHNIQUES : STRICTEMENT entre 10 et 15 items.
+     * Chaque item DOIT impérativement commencer par un VERBE D'ACTION à l'infinitif (ex : « Rechercher… », « Évaluer… », « Prescrire… », « Expliquer… », « Vérifier… »).
+     * Comportement strictement observable et binaire : Observé = 1 / Non observé = 0 (ZÉRO point négatif, zéro demi-point sur ces items).
+     * Critères d'acceptation précis et non ambigus indiquant exactement ce qui valide le point (1) vs ce qui ne le valide pas (0).
+   - COMMUNICATION ET ATTITUDES : STRICTEMENT entre 2 et 5 items issus de la banque officielle des aptitudes de communication ECOS (ex : Écoute active et empathie, Structuration de l'entretien, Clarté et adaptation du langage, Prise en compte des représentations/inquiétudes du patient, Vérification de la compréhension / décision partagée, Communication interprofessionnelle structurée SBAR…).
+     * Le total (nombre d'aptitudes cliniques + nombre d'éléments de communication) DOIT être STRICTEMENT compris entre 12 et 20.
+     * Chaque item comporte 5 descripteurs comportementaux précis correspondant aux 5 niveaux officiels : 0, 0.25, 0.5, 0.75 et 1.
+   - PERFORMANCE GLOBALE (1 échelle, HORS calcul de note) :
+     * Exactement 5 niveaux :
+       0 : "Insuffisante"
+       1 : "Limite"
+       2 : "Satisfaisante"
+       3 : "Très satisfaisante"
+       4 : "Remarquable"
+     * Chaque niveau possède un descripteur clinique spécifiquement adapté à CETTE station.
+8. LANGUE & FORMAT :
+   - Français médical universitaire irréprochable.
+   - Renvoie UNIQUEMENT un objet JSON strictement valide, sans aucun texte explicatif ni bloc markdown autour.
+
+SCHÉMA JSON STRICT ATTENDU :
+{
+  "informations_et_liens": {
+    "titre_station": "string",
+    "items_r2c": ["Item XXX : Intitulé officiel", "..."],
+    "tranche_age": "string",
+    "lieu_de_soins": "string"
+  },
+  "synopsis": {
+    "etudiant": {
+      "role": "string",
+      "lieu": "string",
+      "contexte_clinique": "string",
+      "consignes_vous_devez": ["Vous devez ...", "..."],
+      "consignes_vous_ne_devez_pas": ["Vous ne devez pas ...", "..."]
+    },
+    "examinateur": {
+      "explication_scenario": "string",
+      "consignes_examinateur": "string"
+    },
+    "participant_standardise": {
+      "format": "Personnage interprété | Dossier médical | Mannequin",
+      "installation": "string",
+      "histoire_clinique": "string",
+      "attitude_etat_esprit": "string",
+      "phrase_demarrage": "string",
+      "phrases_relance": ["string", "..."],
+      "tableau_conditionnel": [
+        {
+          "action_question_etudiant": "string",
+          "reaction_reponse_ps": "string"
+        }
+      ],
+      "reponses_neutres_imprevues": "string"
+    },
+    "documents_et_materiel": {
+      "documents_debut": ["string"],
+      "documents_en_cours": ["string"],
+      "accessoires_materiel": ["string"]
+    }
+  },
+  "grille_evaluation": {
+    "aptitudes_cliniques": [
+      {
+        "libelle": "Verbe d'action à l'infinitif + comportement observable...",
+        "criteres_acceptation": "Observé (1) si ... ; Non observé (0) sinon."
+      }
+    ],
+    "communication_attitudes": [
+      {
+        "libelle": "Intitulé officiel de l'aptitude de communication",
+        "niveau_0": "Descripteur niveau 0",
+        "niveau_0_25": "Descripteur niveau 0,25",
+        "niveau_0_5": "Descripteur niveau 0,5",
+        "niveau_0_75": "Descripteur niveau 0,75",
+        "niveau_1": "Descripteur niveau 1"
+      }
+    ],
+    "performance_globale": [
+      { "score": 0, "label": "Insuffisante", "descripteur": "..." },
+      { "score": 1, "label": "Limite", "descripteur": "..." },
+      { "score": 2, "label": "Satisfaisante", "descripteur": "..." },
+      { "score": 3, "label": "Très satisfaisante", "descripteur": "..." },
+      { "score": 4, "label": "Remarquable", "descripteur": "..." }
+    ]
+  }
+}`;
+
+const DEFAULT_GLOBAL_LABELS: Array<{ score: 0 | 1 | 2 | 3 | 4; label: string }> =
+  [
+    { score: 0, label: "Insuffisante" },
+    { score: 1, label: "Limite" },
+    { score: 2, label: "Satisfaisante" },
+    { score: 3, label: "Très satisfaisante" },
+    { score: 4, label: "Remarquable" },
+  ];
+
+function asNonEmptyString(value: unknown, fallback = ""): string {
+  return typeof value === "string" && value.trim() ? value.trim() : fallback;
+}
+
+function asStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((v) => (typeof v === "string" ? v.trim() : ""))
+    .filter(Boolean);
+}
+
+function normalizePsFormat(raw: unknown): StecosPsFormat {
+  const s = typeof raw === "string" ? raw.toLowerCase() : "";
+  if (s.includes("dossier")) return "Dossier médical";
+  if (s.includes("mannequin")) return "Mannequin";
+  return "Personnage interprété";
+}
+
+function extractJsonObject(rawText: string): Record<string, unknown> {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1)) as Record<
+        string,
+        unknown
+      >;
+    }
+    throw new Error(
+      "La réponse de Google Gemini n'est pas un JSON structuré valide. Veuillez relancer la génération."
+    );
+  }
+}
+
+function buildReferenceExamplesBlock(referenceCases: EcosCase[]): string {
+  if (!referenceCases.length) return "";
+
+  const excerpts = referenceCases.slice(0, 2).map((c, idx) => {
+    const gridSample = Array.isArray(c.examiner_grid)
+      ? c.examiner_grid
+          .slice(0, 5)
+          .map((item) => {
+            const rec = item as Record<string, unknown>;
+            return typeof rec.criterion === "string" ? `- ${rec.criterion}` : "";
+          })
+          .filter(Boolean)
+          .join("\n")
+      : "";
+
+    return [
+      `--- Modèle d'inspiration #${idx + 1} (pour le style et le niveau de précision uniquement, ne pas copier le cas clinique) ---`,
+      `Titre : ${c.title}`,
+      `Spécialité : ${c.specialty} | Domaine : ${c.domain}`,
+      c.student_instructions
+        ? `Extrait consignes étudiant : ${c.student_instructions.slice(0, 450)}`
+        : "",
+      c.patient_script
+        ? `Extrait script patient : ${c.patient_script.slice(0, 450)}`
+        : "",
+      gridSample ? `Extrait critères :\n${gridSample}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  });
+
+  return `\n\nMODÈLES D'INSPIRATION DE FORMAT ISSUS DE LA BASE ECOS :\n${excerpts.join(
+    "\n\n"
+  )}`;
+}
+
+export async function generateStecosStationWithGemini(
+  params: StecosGenerationParams
+): Promise<StecosStation> {
+  const apiKey = params.apiKey.trim();
+  if (!apiKey) {
+    throw new Error(
+      "Aucune clé API Google Gemini n'est configurée. Rendez-vous dans l'onglet Paramètres pour enregistrer votre clé gratuite."
+    );
+  }
+
+  const officialSdd = OFFICIAL_R2C_SDD_CATALOG.find(
+    (s) => s.sdd_number === params.sddNumber
+  );
+  if (!officialSdd) {
+    throw new Error("Veuillez sélectionner une Situation de Départ (SDD) valide.");
+  }
+
+  const sddCode = formatSddCode(officialSdd.sdd_number);
+  const sddFamille = getSddFamilyByNumber(officialSdd.sdd_number);
+
+  const userPromptLines = [
+    "Génère une station ECOS nationale complète au format JSON STECOS strict avec les paramètres suivants :",
+    `- SDD ciblée : ${sddCode} — ${officialSdd.title} (Famille : ${sddFamille})`,
+    `- Domaine de compétence principal : ${params.primaryCompetence}`,
+    params.secondaryCompetence
+      ? `- Domaine de compétence secondaire : ${params.secondaryCompetence}`
+      : "- Domaine de compétence secondaire : Aucun",
+    `- Spécialité médicale : ${params.specialty}`,
+    params.additionalContext?.trim()
+      ? `- Précisions ou contexte particulier demandé par l'enseignant : ${params.additionalContext.trim()}`
+      : "",
+    "- Durée impérative : 8 minutes (lecture de la vignette incluse), sans question orale de l'examinateur.",
+    "- Grille d'évaluation : 10 à 15 aptitudes cliniques binaires (verbe d'action, 0 ou 1) + 2 à 5 éléments de communication (5 niveaux : 0 / 0.25 / 0.5 / 0.75 / 1), soit 12 à 20 éléments au total + 1 échelle de performance globale (0 à 4).",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const referenceBlock = buildReferenceExamplesBlock(
+    params.referenceCases ?? []
+  );
+
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    STECOS_GEMINI_MODEL
+  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [{ text: HIDDEN_STECOS_SYSTEM_PROMPT }],
+      },
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: `${userPromptLines}${referenceBlock}` }],
+        },
+      ],
+      generationConfig: {
+        temperature: 0.45,
+        maxOutputTokens: 16384,
+        responseMimeType: "application/json",
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    const errPayload = (await response.json().catch(() => null)) as {
+      error?: { message?: string };
+    } | null;
+    const rawMsg = errPayload?.error?.message || `Erreur HTTP ${response.status}`;
+    const lower = rawMsg.toLowerCase();
+    if (
+      response.status === 401 ||
+      lower.includes("api key not valid") ||
+      lower.includes("api_key_invalid")
+    ) {
+      throw new Error(
+        "Clé API Google Gemini invalide ou expirée. Vérifiez-la dans l'onglet Paramètres."
+      );
+    }
+    throw new Error(`Erreur Google Gemini (${STECOS_GEMINI_MODEL}) : ${rawMsg}`);
+  }
+
+  const data = (await response.json()) as {
+    candidates?: Array<{
+      content?: { parts?: Array<{ text?: string }> };
+    }>;
+  };
+
+  const text =
+    data.candidates?.[0]?.content?.parts
+      ?.map((p) => p.text ?? "")
+      .join("")
+      .trim() ?? "";
+
+  if (!text) {
+    throw new Error(
+      "Google Gemini a renvoyé une réponse vide. Réessayez la génération."
+    );
+  }
+
+  const parsed = extractJsonObject(text);
+
+  const infoRaw = (parsed.informations_et_liens ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const synopsisRaw = (parsed.synopsis ?? {}) as Record<string, unknown>;
+  const etudiantRaw = (synopsisRaw.etudiant ?? {}) as Record<string, unknown>;
+  const examinateurRaw = (synopsisRaw.examinateur ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const psRaw = (synopsisRaw.participant_standardise ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const docsRaw = (synopsisRaw.documents_et_materiel ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const grilleRaw = (parsed.grille_evaluation ?? {}) as Record<string, unknown>;
+
+  // Normalisation du tableau conditionnel PS
+  const rawConditional = Array.isArray(psRaw.tableau_conditionnel)
+    ? psRaw.tableau_conditionnel
+    : [];
+  const conditionalRows: StecosConditionalRow[] = rawConditional
+    .map((row, idx) => {
+      const rec = (row ?? {}) as Record<string, unknown>;
+      return {
+        id: `cond-${idx + 1}`,
+        action_question_etudiant: asNonEmptyString(
+          rec.action_question_etudiant
+        ),
+        reaction_reponse_ps: asNonEmptyString(rec.reaction_reponse_ps),
+      };
+    })
+    .filter((r) => r.action_question_etudiant || r.reaction_reponse_ps);
+
+  // Normalisation des aptitudes cliniques (10 à 15 items binaires)
+  const rawClinical = Array.isArray(grilleRaw.aptitudes_cliniques)
+    ? grilleRaw.aptitudes_cliniques
+    : [];
+  const aptitudesCliniques: StecosClinicalItem[] = rawClinical
+    .map((item, idx) => {
+      const rec = (item ?? {}) as Record<string, unknown>;
+      return {
+        id: `clin-${idx + 1}`,
+        libelle: asNonEmptyString(rec.libelle),
+        criteres_acceptation: asNonEmptyString(rec.criteres_acceptation),
+      };
+    })
+    .filter((item) => item.libelle);
+
+  // Normalisation des éléments de communication (2 à 5 items sur 5 niveaux)
+  const rawComm = Array.isArray(grilleRaw.communication_attitudes)
+    ? grilleRaw.communication_attitudes
+    : [];
+  const communicationAttitudes: StecosCommunicationItem[] = rawComm
+    .map((item, idx) => {
+      const rec = (item ?? {}) as Record<string, unknown>;
+      return {
+        id: `comm-${idx + 1}`,
+        libelle: asNonEmptyString(rec.libelle),
+        niveau_0: asNonEmptyString(rec.niveau_0, "Non observé / inadapté"),
+        niveau_0_25: asNonEmptyString(rec.niveau_0_25, "Insuffisant / très partiel"),
+        niveau_0_5: asNonEmptyString(rec.niveau_0_5, "Partiellement adapté"),
+        niveau_0_75: asNonEmptyString(rec.niveau_0_75, "Globalement adapté"),
+        niveau_1: asNonEmptyString(rec.niveau_1, "Parfaitement maîtrisé"),
+      };
+    })
+    .filter((item) => item.libelle);
+
+  // Normalisation de l'échelle de performance globale (5 niveaux 0..4)
+  const rawGlobal = Array.isArray(grilleRaw.performance_globale)
+    ? grilleRaw.performance_globale
+    : [];
+  const performanceGlobale: StecosGlobalPerformanceLevel[] =
+    DEFAULT_GLOBAL_LABELS.map(({ score, label }) => {
+      const match = rawGlobal.find((entry) => {
+        const rec = (entry ?? {}) as Record<string, unknown>;
+        return Number(rec.score) === score;
+      }) as Record<string, unknown> | undefined;
+
+      return {
+        score,
+        label: asNonEmptyString(match?.label, label),
+        descripteur: asNonEmptyString(match?.descripteur),
+      };
+    });
+
+  return {
+    informations_et_liens: {
+      titre_station: asNonEmptyString(
+        infoRaw.titre_station,
+        `${sddCode} — ${officialSdd.title}`
+      ),
+      sdd_numero: officialSdd.sdd_number,
+      sdd_code: sddCode,
+      sdd_intitule: officialSdd.title,
+      sdd_famille: sddFamille,
+      domaine_principal: normalizeEcosCompetence(params.primaryCompetence),
+      domaine_secondaire: params.secondaryCompetence
+        ? normalizeEcosCompetence(params.secondaryCompetence)
+        : null,
+      specialite: params.specialty.trim() || "Médecine générale",
+      items_r2c: asStringArray(infoRaw.items_r2c),
+      tranche_age: asNonEmptyString(infoRaw.tranche_age, "Adulte"),
+      lieu_de_soins: asNonEmptyString(
+        infoRaw.lieu_de_soins,
+        "Consultation hospitalière"
+      ),
+    },
+    synopsis: {
+      etudiant: {
+        role: asNonEmptyString(etudiantRaw.role),
+        lieu: asNonEmptyString(
+          etudiantRaw.lieu,
+          asNonEmptyString(infoRaw.lieu_de_soins)
+        ),
+        contexte_clinique: asNonEmptyString(etudiantRaw.contexte_clinique),
+        consignes_vous_devez: asStringArray(etudiantRaw.consignes_vous_devez),
+        consignes_vous_ne_devez_pas: asStringArray(
+          etudiantRaw.consignes_vous_ne_devez_pas
+        ),
+      },
+      examinateur: {
+        explication_scenario: asNonEmptyString(
+          examinateurRaw.explication_scenario
+        ),
+        consignes_examinateur: asNonEmptyString(
+          examinateurRaw.consignes_examinateur
+        ),
+      },
+      participant_standardise: {
+        format: normalizePsFormat(psRaw.format),
+        installation: asNonEmptyString(psRaw.installation),
+        histoire_clinique: asNonEmptyString(psRaw.histoire_clinique),
+        attitude_etat_esprit: asNonEmptyString(psRaw.attitude_etat_esprit),
+        phrase_demarrage: asNonEmptyString(psRaw.phrase_demarrage),
+        phrases_relance: asStringArray(psRaw.phrases_relance),
+        tableau_conditionnel: conditionalRows,
+        reponses_neutres_imprevues: asNonEmptyString(
+          psRaw.reponses_neutres_imprevues
+        ),
+      },
+      documents_et_materiel: {
+        documents_debut: asStringArray(docsRaw.documents_debut),
+        documents_en_cours: asStringArray(docsRaw.documents_en_cours),
+        accessoires_materiel: asStringArray(docsRaw.accessoires_materiel),
+      },
+    },
+    grille_evaluation: {
+      aptitudes_cliniques: aptitudesCliniques,
+      communication_attitudes: communicationAttitudes,
+      performance_globale: performanceGlobale,
+    },
+  };
+}
+
+/**
+ * Formate la station STECOS complète en texte / Markdown propre prêt à exporter ou copier.
+ */
+export function formatStecosToMarkdown(station: StecosStation): string {
+  const { informations_et_liens: info, synopsis, grille_evaluation: grille } =
+    station;
+
+  const lines: string[] = [
+    `# Station ECOS — ${info.titre_station}`,
+    "",
+    "## 1. Informations & Liens",
+    `- **SDD ciblée** : ${info.sdd_code} — ${info.sdd_intitule} (*${info.sdd_famille}*)`,
+    `- **Domaine principal** : ${info.domaine_principal}`,
+    info.domaine_secondaire
+      ? `- **Domaine secondaire** : ${info.domaine_secondaire}`
+      : "",
+    `- **Spécialité** : ${info.specialite}`,
+    `- **Durée** : 8 minutes (lecture incluse, sans question orale de l'examinateur)`,
+    `- **Tranche d'âge** : ${info.tranche_age}`,
+    `- **Lieu de soins** : ${info.lieu_de_soins}`,
+    info.items_r2c.length > 0
+      ? `- **Items R2C liés** : ${info.items_r2c.join(" ; ")}`
+      : "",
+    "",
+    "## 2. Synopsis",
+    "",
+    "### Étudiant évalué",
+    `- **Rôle** : ${synopsis.etudiant.role}`,
+    `- **Lieu** : ${synopsis.etudiant.lieu}`,
+    "",
+    "**Contexte clinique :**",
+    synopsis.etudiant.contexte_clinique,
+    "",
+    "**Vous devez :**",
+    ...synopsis.etudiant.consignes_vous_devez.map((c) => `- ${c}`),
+    "",
+    "**Vous ne devez pas :**",
+    ...synopsis.etudiant.consignes_vous_ne_devez_pas.map((c) => `- ${c}`),
+    "",
+    "### Examinateur",
+    "**Explication du scénario :**",
+    synopsis.examinateur.explication_scenario,
+    "",
+    "**Consignes réservées à l'examinateur :**",
+    synopsis.examinateur.consignes_examinateur,
+    "",
+    `### Participant Standardisé (${synopsis.participant_standardise.format})`,
+    `- **Installation** : ${synopsis.participant_standardise.installation}`,
+    `- **Attitude / État d'esprit** : ${synopsis.participant_standardise.attitude_etat_esprit}`,
+    `- **Phrase de démarrage** : « ${synopsis.participant_standardise.phrase_demarrage} »`,
+    "",
+    "**Histoire clinique :**",
+    synopsis.participant_standardise.histoire_clinique,
+    "",
+    "**Phrases de relance :**",
+    ...synopsis.participant_standardise.phrases_relance.map((r) => `- ${r}`),
+    "",
+    "**Tableau conditionnel :**",
+    "| Action / Question de l'étudiant | Réaction / Réponse du PS |",
+    "| --- | --- |",
+    ...synopsis.participant_standardise.tableau_conditionnel.map(
+      (row) =>
+        `| ${row.action_question_etudiant.replace(/\|/g, "\\|")} | ${row.reaction_reponse_ps.replace(
+          /\|/g,
+          "\\|"
+        )} |`
+    ),
+    "",
+    `**Réponses neutres aux questions imprévues :** ${synopsis.participant_standardise.reponses_neutres_imprevues}`,
+    "",
+    "### Documents et Matériel",
+    "- **Documents remis au début** : " +
+      (synopsis.documents_et_materiel.documents_debut.join(" ; ") || "Aucun"),
+    "- **Documents remis en cours de station** : " +
+      (synopsis.documents_et_materiel.documents_en_cours.join(" ; ") ||
+        "Aucun"),
+    "- **Accessoires / Matériel** : " +
+      (synopsis.documents_et_materiel.accessoires_materiel.join(" ; ") ||
+        "Aucun"),
+    "",
+    `## 3. Grille d'évaluation (${
+      grille.aptitudes_cliniques.length + grille.communication_attitudes.length
+    } éléments)`,
+    "",
+    `### Aptitudes cliniques et techniques (${grille.aptitudes_cliniques.length} items — binaire : Observé = 1 / Non observé = 0)`,
+    ...grille.aptitudes_cliniques.map(
+      (item, idx) =>
+        `${idx + 1}. **${item.libelle}** *(0 ou 1 pt)*\n   - Critères d'acceptation : ${item.criteres_acceptation}`
+    ),
+    "",
+    `### Communication et attitudes (${grille.communication_attitudes.length} éléments — 5 niveaux : 0 / 0,25 / 0,5 / 0,75 / 1)`,
+    ...grille.communication_attitudes.map(
+      (item, idx) =>
+        `${idx + 1}. **${item.libelle}**\n   - **0** : ${item.niveau_0}\n   - **0,25** : ${item.niveau_0_25}\n   - **0,5** : ${item.niveau_0_5}\n   - **0,75** : ${item.niveau_0_75}\n   - **1** : ${item.niveau_1}`
+    ),
+    "",
+    "### Performance globale (hors calcul de note — échelle 0 à 4)",
+    ...grille.performance_globale.map(
+      (lvl) => `- **${lvl.score} — ${lvl.label}** : ${lvl.descripteur}`
+    ),
+  ];
+
+  return lines.filter((line) => line !== "").join("\n");
+}
+
+/**
+ * Convertit une station STECOS vers le schéma de `public.ecos_cases` tout en
+ * préservant l'intégralité de la structure STECOS dans `ai_analysis.stecos_station`.
+ */
+export function stecosStationToDbPayload(
+  station: StecosStation,
+  options: {
+    userId: string | null;
+    creatorName: string;
+    matchedSddId: string | null;
+  }
+) {
+  const { informations_et_liens: info, synopsis, grille_evaluation: grille } =
+    station;
+
+  const competences: EcosCompetence[] = info.domaine_secondaire
+    ? [info.domaine_principal, info.domaine_secondaire]
+    : [info.domaine_principal];
+
+  const missionText = synopsis.etudiant.consignes_vous_devez
+    .map((line) => `• ${line}`)
+    .join("\n");
+
+  const doNotText = synopsis.etudiant.consignes_vous_ne_devez_pas
+    .map((line) => `• ${line}`)
+    .join("\n");
+
+  const contextText = [
+    synopsis.etudiant.role ? `Rôle : ${synopsis.etudiant.role}` : "",
+    synopsis.etudiant.lieu ? `Lieu : ${synopsis.etudiant.lieu}` : "",
+    synopsis.etudiant.contexte_clinique,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  const studentInstructions = [
+    "Durée impartie : 8 minutes (lecture incluse)",
+    contextText,
+    missionText ? `Vous devez :\n${missionText}` : "",
+    doNotText ? `Vous ne devez pas :\n${doNotText}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  const conditionalText = synopsis.participant_standardise.tableau_conditionnel
+    .map(
+      (r) =>
+        `• Si l'étudiant : ${r.action_question_etudiant}\n  → Réponse PS : ${r.reaction_reponse_ps}`
+    )
+    .join("\n");
+
+  const patientScript = [
+    `Format PS : ${synopsis.participant_standardise.format}`,
+    `Installation : ${synopsis.participant_standardise.installation}`,
+    `Histoire clinique :\n${synopsis.participant_standardise.histoire_clinique}`,
+    `Attitude / État d'esprit :\n${synopsis.participant_standardise.attitude_etat_esprit}`,
+    `Phrase de démarrage : « ${synopsis.participant_standardise.phrase_demarrage} »`,
+    synopsis.participant_standardise.phrases_relance.length > 0
+      ? `Phrases de relance :\n${synopsis.participant_standardise.phrases_relance
+          .map((p) => `• ${p}`)
+          .join("\n")}`
+      : "",
+    conditionalText ? `Tableau conditionnel :\n${conditionalText}` : "",
+    `Réponses neutres aux questions imprévues :\n${synopsis.participant_standardise.reponses_neutres_imprevues}`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  // Mappe les items STECOS vers examiner_grid pour compatibilité totale avec la Bibliothèque ECOS
+  const examinerGrid: EcosCriterionItem[] = [
+    ...grille.aptitudes_cliniques.map((item, idx) => ({
+      id: item.id || `stecos-clin-${idx + 1}`,
+      competence: info.domaine_principal,
+      criterion: item.libelle,
+      type: "binaire" as const,
+      points: 1,
+      expected_detail: item.criteres_acceptation,
+    })),
+    ...grille.communication_attitudes.map((item, idx) => ({
+      id: item.id || `stecos-comm-${idx + 1}`,
+      competence: (info.domaine_secondaire ??
+        "Annonce/ Information au patient") as EcosCompetence,
+      criterion: `[Communication] ${item.libelle}`,
+      type: "points" as const,
+      points: 1,
+      expected_detail: `0: ${item.niveau_0} | 0,5: ${item.niveau_0_5} | 1: ${item.niveau_1}`,
+    })),
+  ];
+
+  const markdownFull = formatStecosToMarkdown(station);
+
+  return {
+    title: info.titre_station.trim() || `${info.sdd_code} — ${info.sdd_intitule}`,
+    sdd_id: options.matchedSddId,
+    sdd_codes: [info.sdd_code],
+    specialty: info.specialite.trim() || "Médecine générale",
+    domain: info.domaine_principal,
+    difficulty: "intermediaire" as const,
+    duration_minutes: 8,
+    source_filename: `Génération IA STECOS (${STECOS_GEMINI_MODEL})`,
+    source_storage_path: null,
+    raw_content: markdownFull,
+    student_instructions: studentInstructions,
+    patient_script: patientScript,
+    examiner_grid: examinerGrid,
+    ai_analysis: {
+      sdd_number: info.sdd_numero,
+      sdd_code: info.sdd_code,
+      sdd_title: info.sdd_intitule,
+      sdd_famille: info.sdd_famille,
+      competences,
+      candidate_brief: {
+        duration_minutes: 8,
+        context: contextText,
+        mission: missionText,
+        do_not: doNotText,
+      },
+      patient_profile: {
+        identity: `${synopsis.participant_standardise.format} · ${info.tranche_age}\n${synopsis.participant_standardise.histoire_clinique}`,
+        attitude: synopsis.participant_standardise.attitude_etat_esprit,
+        spontaneous_statements: `« ${synopsis.participant_standardise.phrase_demarrage} »`,
+        answers_open_questions:
+          synopsis.participant_standardise.phrases_relance.join("\n"),
+        answers_closed_questions: conditionalText,
+        clinical_constants: [
+          ...synopsis.documents_et_materiel.documents_debut.map(
+            (d) => `[Début] ${d}`
+          ),
+          ...synopsis.documents_et_materiel.documents_en_cours.map(
+            (d) => `[En cours] ${d}`
+          ),
+          ...synopsis.documents_et_materiel.accessoires_materiel.map(
+            (a) => `[Matériel] ${a}`
+          ),
+        ].join("\n"),
+      },
+      docimology: {
+        summary: synopsis.examinateur.explication_scenario,
+        strengths: info.items_r2c,
+        improvements: [synopsis.examinateur.consignes_examinateur].filter(
+          Boolean
+        ),
+        vr_suitability_reason: "",
+        vr_environment_suggestion: info.lieu_de_soins,
+        vr_pedagogical_objective: "",
+        vr_pitch: "",
+      },
+      stecos_station: station,
+      created_by_name: options.creatorName,
+    },
+    tags: ["STECOS", "Généré IA", info.sdd_code, info.specialite].filter(
+      Boolean
+    ),
+    vr_compatible: true,
+    status: "analyse_ia" as const,
+    created_by: options.userId,
+  };
+}

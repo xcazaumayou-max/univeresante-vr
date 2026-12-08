@@ -6,7 +6,9 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
+  FileUp,
   Loader2,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -48,12 +50,35 @@ import {
 } from "@/components/ecos/MultiEcosReviewPanel";
 import { EcosCaseEditor } from "@/components/ecos/EcosCaseEditor";
 import { EcosCasesLibrary } from "@/components/ecos/EcosCasesLibrary";
+import {
+  StecosGeneratorForm,
+  type StecosFormSubmitValues,
+} from "@/components/ecos/StecosGeneratorForm";
+import { StecosStationEditor } from "@/components/ecos/StecosStationEditor";
+import {
+  generateStecosStationWithGemini,
+  stecosStationToDbPayload,
+  type StecosStation,
+} from "@/lib/ecos/stecos-generator";
 import { cn } from "@/lib/utils";
+
+type EcosWorkspaceTab = "import" | "generate";
 
 export default function EcosPage() {
   const { user, profile, isAdmin, supabaseConfigured, isPreviewMode } =
     useAuth();
-  const { settings: geminiSettings } = useGeminiSettings();
+  const { settings: geminiSettings, isConfigured: isGeminiConfigured } =
+    useGeminiSettings();
+
+  // Sous-onglet actif dans Base ECOS & Analyse (Importer/Analyser vs Générer une station IA)
+  const [workspaceTab, setWorkspaceTab] = useState<EcosWorkspaceTab>("import");
+
+  // État Générateur IA STECOS (gemini-2.5-flash)
+  const [generatingStation, setGeneratingStation] = useState(false);
+  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [generatedStation, setGeneratedStation] =
+    useState<StecosStation | null>(null);
+  const [savingGeneratedStation, setSavingGeneratedStation] = useState(false);
 
   // Données de la base ECOS
   const [cases, setCases] = useState<EcosCase[]>([]);
@@ -832,6 +857,151 @@ export default function EcosPage() {
     setCreatedVrLink(null);
   };
 
+  // Génération IA STECOS (gemini-2.5-flash, prompt système caché)
+  const handleGenerateStecosStation = async (
+    values: StecosFormSubmitValues
+  ) => {
+    if (!isAdmin) return;
+    setGenerationError(null);
+    setGeneratingStation(true);
+
+    try {
+      const referenceCases = values.referenceCaseIds
+        .map((id) => cases.find((c) => c.id === id))
+        .filter((c): c is EcosCase => Boolean(c));
+
+      const station = await generateStecosStationWithGemini({
+        apiKey: geminiSettings.apiKey,
+        sddNumber: values.sddNumber,
+        primaryCompetence: values.primaryCompetence,
+        secondaryCompetence: values.secondaryCompetence,
+        specialty: values.specialty,
+        additionalContext: values.additionalContext,
+        referenceCases,
+      });
+
+      setGeneratedStation(station);
+      showToast(
+        "success",
+        `Station ECOS « ${station.informations_et_liens.titre_station} » générée avec succès !`
+      );
+    } catch (err) {
+      setGenerationError(
+        err instanceof Error
+          ? err.message
+          : "Erreur inattendue lors de la génération de la station ECOS."
+      );
+    } finally {
+      setGeneratingStation(false);
+    }
+  };
+
+  // Sauvegarde d'une station STECOS générée dans `public.ecos_cases`
+  const handleSaveStecosStation = async () => {
+    if (!isAdmin || !generatedStation) return;
+    setSavingGeneratedStation(true);
+
+    try {
+      const supabase = createClient();
+      if (!supabase || !supabaseConfigured || isPreviewMode) {
+        const now = new Date().toISOString();
+        const payload = stecosStationToDbPayload(generatedStation, {
+          userId: user?.id ?? null,
+          creatorName: currentCreatorName,
+          matchedSddId: null,
+        });
+        const localId =
+          generatedStation.savedCaseId || `local-stecos-${Date.now()}`;
+        const localRecord = {
+          ...payload,
+          id: localId,
+          created_at: now,
+          updated_at: now,
+        } as EcosCase;
+
+        setCases((prev) => {
+          const exists = prev.some((c) => c.id === localId);
+          return exists
+            ? prev.map((c) => (c.id === localId ? localRecord : c))
+            : [localRecord, ...prev];
+        });
+        setGeneratedStation((prev) =>
+          prev ? { ...prev, savedCaseId: localId } : prev
+        );
+        showToast("success", "Station STECOS enregistrée (aperçu local).");
+        return;
+      }
+
+      let matchedSddId: string | null = null;
+      const sddNum = generatedStation.informations_et_liens.sdd_numero;
+      if (sddNum) {
+        const { data: sddRow } = await supabase
+          .from("ecos_sdd")
+          .select("id")
+          .eq("sdd_number", sddNum)
+          .limit(1)
+          .maybeSingle();
+        matchedSddId = (sddRow as { id?: string } | null)?.id ?? null;
+      }
+
+      const payload = stecosStationToDbPayload(generatedStation, {
+        userId: user?.id ?? null,
+        creatorName: currentCreatorName,
+        matchedSddId,
+      });
+
+      if (generatedStation.savedCaseId) {
+        const { data, error } = await supabase
+          .from("ecos_cases")
+          .update(payload)
+          .eq("id", generatedStation.savedCaseId)
+          .select("*")
+          .single();
+
+        if (error) {
+          showToast(
+            "error",
+            `Erreur lors de la mise à jour Supabase : ${error.message}`
+          );
+          return;
+        }
+
+        if (data) {
+          const updated = data as EcosCase;
+          setCases((prev) =>
+            prev.map((c) => (c.id === updated.id ? updated : c))
+          );
+        }
+        showToast("success", "Station ECOS mise à jour dans la Base ECOS !");
+      } else {
+        const { data, error } = await supabase
+          .from("ecos_cases")
+          .insert(payload)
+          .select("*")
+          .single();
+
+        if (error) {
+          showToast(
+            "error",
+            `Erreur lors de l'enregistrement Supabase : ${error.message}`
+          );
+          return;
+        }
+
+        if (data) {
+          const created = data as EcosCase;
+          setCases((prev) => [created, ...prev]);
+          setGeneratedStation((prev) =>
+            prev ? { ...prev, savedCaseId: created.id } : prev
+          );
+        }
+        showToast("success", "Station ECOS enregistrée dans la Base ECOS !");
+      }
+    } finally {
+      setSavingGeneratedStation(false);
+    }
+  };
+
   const isBusy = analysisStage === "extracting" || analysisStage === "analyzing";
 
   return (
@@ -856,8 +1026,99 @@ export default function EcosPage() {
         </div>
       )}
 
-      {/* Zone de téléversement Drag & Drop (Admin uniquement) */}
+      {/* Barre de sous-onglets Base ECOS & Analyse (Éditeurs & Administrateurs) */}
       {isAdmin && (
+        <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white p-2 shadow-card">
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="tablist"
+            aria-label="Outils Base ECOS & Analyse"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceTab === "import"}
+              onClick={() => setWorkspaceTab("import")}
+              className={cn(
+                "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition",
+                workspaceTab === "import"
+                  ? "bg-[#0B1E36] text-white shadow-sm"
+                  : "text-[#475569] hover:bg-[#F8FAFC] hover:text-[#0B1E36]"
+              )}
+            >
+              <FileUp
+                className={cn(
+                  "h-4 w-4",
+                  workspaceTab === "import"
+                    ? "text-[#38BDF8]"
+                    : "text-[#64748B]"
+                )}
+              />
+              Importer &amp; Analyser des annales
+            </button>
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={workspaceTab === "generate"}
+              onClick={() => setWorkspaceTab("generate")}
+              className={cn(
+                "inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition",
+                workspaceTab === "generate"
+                  ? "bg-gradient-to-r from-[#00A3E0] to-[#0284C7] text-white shadow-sm"
+                  : "text-[#475569] hover:bg-[#EEF9FE]/70 hover:text-[#0369A1]"
+              )}
+            >
+              <Sparkles
+                className={cn(
+                  "h-4 w-4",
+                  workspaceTab === "generate" ? "text-white" : "text-[#00A3E0]"
+                )}
+              />
+              Générer une station IA
+            </button>
+          </div>
+
+          <span className="hidden pr-2 text-[11px] font-medium text-[#64748B] md:inline">
+            {workspaceTab === "import"
+              ? "Import PDF / DOCX / PPTX & structuration multi-stations"
+              : "Création guidée d'une station ECOS 8 min (modèle STECOS)"}
+          </span>
+        </div>
+      )}
+
+      {/* =====================================================================
+          SOUS-ONGLET 2 : GÉNÉRER UNE STATION IA (STECOS / Gemini 2.5 Flash)
+      ===================================================================== */}
+      {isAdmin && workspaceTab === "generate" && (
+        <div className="space-y-6">
+          <StecosGeneratorForm
+            existingCases={cases}
+            isGeminiConfigured={isGeminiConfigured}
+            generating={generatingStation}
+            error={generationError}
+            onGenerate={handleGenerateStecosStation}
+          />
+
+          {generatedStation && (
+            <StecosStationEditor
+              station={generatedStation}
+              saving={savingGeneratedStation}
+              onChange={setGeneratedStation}
+              onSaveToDatabase={handleSaveStecosStation}
+              onClose={() => {
+                setGeneratedStation(null);
+                setGenerationError(null);
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      {/* =====================================================================
+          SOUS-ONGLET 1 : IMPORTATION & ANALYSE D'ANNALES EXISTANTE
+      ===================================================================== */}
+      {isAdmin && workspaceTab === "import" && (
         <EcosUploadDropzone
           disabled={isBusy}
           onSelectFile={(file) => void handleSelectFile(file)}
@@ -867,7 +1128,7 @@ export default function EcosPage() {
       )}
 
       {/* Erreur d'extraction ou d'analyse Gemini */}
-      {isAdmin && analysisError && (
+      {isAdmin && workspaceTab === "import" && analysisError && (
         <div
           role="alert"
           className="no-print flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-xs text-red-700"
@@ -883,7 +1144,7 @@ export default function EcosPage() {
       )}
 
       {/* Stepper animé 3 étapes (Admin uniquement) */}
-      {isAdmin && (
+      {isAdmin && workspaceTab === "import" && (
         <AnalysisStepper
           stage={analysisStage}
           extractionInfo={extractionInfo}
@@ -893,25 +1154,28 @@ export default function EcosPage() {
       )}
 
       {/* Panneau récapitulatif multi-cas avec cases à cocher & enregistrement en lot (Admin uniquement) */}
-      {isAdmin && isBatchReviewSession && drafts.length > 0 && (
-        <MultiEcosReviewPanel
-          drafts={drafts}
-          activeIndex={activeDraftIndex}
-          selectedKeys={selectedDraftKeys}
-          savingBatch={savingBatch}
-          onSelectActiveIndex={(idx) => {
-            setActiveDraftIndex(idx);
-            setCreatedVrLink(null);
-          }}
-          onToggleSelectKey={handleToggleSelectKey}
-          onToggleSelectAll={handleToggleSelectAll}
-          onBatchSave={handleBatchSaveSelected}
-          onDismissBatch={closeEditorSession}
-        />
-      )}
+      {isAdmin &&
+        workspaceTab === "import" &&
+        isBatchReviewSession &&
+        drafts.length > 0 && (
+          <MultiEcosReviewPanel
+            drafts={drafts}
+            activeIndex={activeDraftIndex}
+            selectedKeys={selectedDraftKeys}
+            savingBatch={savingBatch}
+            onSelectActiveIndex={(idx) => {
+              setActiveDraftIndex(idx);
+              setCreatedVrLink(null);
+            }}
+            onToggleSelectKey={handleToggleSelectKey}
+            onToggleSelectAll={handleToggleSelectAll}
+            onBatchSave={handleBatchSaveSelected}
+            onDismissBatch={closeEditorSession}
+          />
+        )}
 
       {/* Bannière de confirmation après création d'un scénario VR */}
-      {isAdmin && createdVrLink && (
+      {isAdmin && workspaceTab === "import" && createdVrLink && (
         <div className="no-print flex flex-col gap-3 rounded-2xl border border-[#00A3E0]/30 bg-gradient-to-r from-[#EEF9FE] via-white to-[#FDF2F6]/60 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5 text-xs font-semibold text-[#0B1E36]">
             <CheckCircle2 className="h-4 w-4 text-emerald-500" />
@@ -931,7 +1195,7 @@ export default function EcosPage() {
       )}
 
       {/* Vue résultat / Éditeur de la fiche ECOS active */}
-      {activeDraft && (
+      {activeDraft && (workspaceTab === "import" || !isAdmin) && (
         <EcosCaseEditor
           draft={activeDraft}
           readOnly={!isAdmin}
@@ -951,6 +1215,7 @@ export default function EcosPage() {
         readOnly={!isAdmin}
         getCreatorName={getCreatorName}
         onOpenCase={(draft) => {
+          setWorkspaceTab("import");
           setDrafts([draft]);
           setActiveDraftIndex(0);
           setSelectedDraftKeys(new Set([getDraftKey(draft, 0)]));
