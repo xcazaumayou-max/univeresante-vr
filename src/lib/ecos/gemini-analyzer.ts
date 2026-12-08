@@ -12,16 +12,17 @@ import {
   MEDICAL_SPECIALTIES,
 } from "@/lib/vr-production/constants";
 import type { GeminiModelId } from "@/lib/gemini/settings";
+import {
+  buildGeminiModelUrl,
+  GEMINI_FALLBACK_MODELS,
+  GEMINI_MODEL,
+} from "@/lib/gemini/config";
 import type { EcosCriterionItem, StructuredEcosDraft } from "@/lib/ecos/types";
 
 const MAX_INPUT_CHARS = 120_000;
 
-export const ECOS_GEMINI_PRIMARY_MODEL = "gemini-3.5-flash-lite";
-export const ECOS_GEMINI_FALLBACK_MODELS = [
-  "gemini-3.5-flash-lite",
-  "gemini-2.5-flash",
-  "gemini-1.5-flash",
-] as const;
+export const ECOS_GEMINI_PRIMARY_MODEL = GEMINI_MODEL;
+export const ECOS_GEMINI_FALLBACK_MODELS = GEMINI_FALLBACK_MODELS;
 
 /**
  * Construit un extrait compact de l'index des 356 SDD pour ancrer Gemini
@@ -164,9 +165,11 @@ async function requestGeminiWithModel(params: {
   | { ok: true; rawText: string; modelUsed: string }
   | { ok: false; status: number; message: string; retryableFallback: boolean }
 > {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+  const endpoint = buildGeminiModelUrl(
+    "generateContent",
+    params.apiKey,
     params.model
-  )}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
+  );
 
   const response = await fetch(endpoint, {
     method: "POST",
@@ -429,7 +432,7 @@ export async function analyzeEcosWithGemini(params: {
       ? `${trimmedText.slice(0, MAX_INPUT_CHARS)}\n\n[... contenu tronqué à ${MAX_INPUT_CHARS} caractères pour optimiser l'analyse ...]`
       : trimmedText;
 
-  // Modèle principal recommandé : gemini-3.5-flash-lite, avec secours automatique sur gemini-2.5-flash puis gemini-1.5-flash
+  // Modèle principal centralisé : gemini-3.5-flash-lite, avec secours automatique sur gemini-1.5-flash
   const modelChain: string[] = [ECOS_GEMINI_PRIMARY_MODEL];
   if (params.model && !modelChain.includes(params.model)) {
     modelChain.push(params.model);

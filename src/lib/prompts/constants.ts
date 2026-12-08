@@ -5,9 +5,10 @@ import {
   type PromptLibraryItem,
 } from "@/types/database";
 import {
-  ECOS_GEMINI_FALLBACK_MODELS,
-  ECOS_GEMINI_PRIMARY_MODEL,
-} from "@/lib/ecos/gemini-analyzer";
+  buildGeminiModelUrl,
+  GEMINI_FALLBACK_MODELS,
+  GEMINI_MODEL,
+} from "@/lib/gemini/config";
 
 export interface PromptCategoryStyleMeta {
   badgeClass: string;
@@ -192,7 +193,7 @@ export async function runGeminiPromptTest(params: {
     );
   }
 
-  const models = [ECOS_GEMINI_PRIMARY_MODEL, ...ECOS_GEMINI_FALLBACK_MODELS].filter(
+  const models = [GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS].filter(
     (m, i, arr) => arr.indexOf(m) === i
   );
 
@@ -200,9 +201,7 @@ export async function runGeminiPromptTest(params: {
 
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const endpoint = buildGeminiModelUrl("generateContent", apiKey, model);
 
     const response = await fetch(endpoint, {
       method: "POST",
@@ -293,7 +292,7 @@ export const STARTER_MEDICAL_PROMPTS: StarterPromptSeed[] = [
       "Agis comme un enseignant universitaire expert en docimologie médicale (réforme R2C). Conçois une station ECOS complète de [Durée: 8 minutes] portant sur la Situation de Départ [SDD: 4 - Douleur abdominale] en [Spécialité: Hépato-gastro-entérologie] pour un étudiant de niveau [Niveau: DFASM2]. Structure ta réponse en Markdown en 4 sections : ## 1. Consignes pour le candidat (contexte, mission précise, limites) ; ## 2. Données cliniques et paracliniques clés à délivrer sur demande ; ## 3. Pièges diagnostiques ou relationnels fréquents ; ## 4. Synthèse des recommandations HAS / Collège correspondantes.",
     competence_tags: ["Stratégie diagnostique", "Entretien/Interrogatoire"],
     variables: ["Durée", "SDD", "Spécialité", "Niveau"],
-    recommended_model: "gemini-3.5-flash-lite",
+    recommended_model: GEMINI_MODEL,
     is_public: true,
     is_official: true,
     usage_count: 18,
@@ -310,7 +309,7 @@ export const STARTER_MEDICAL_PROMPTS: StarterPromptSeed[] = [
       "Synthèse de résultats d’examen paracliniques",
     ],
     variables: ["SDD", "Spécialité", "Niveau"],
-    recommended_model: "gemini-3.5-flash-lite",
+    recommended_model: GEMINI_MODEL,
     is_public: true,
     is_official: true,
     usage_count: 14,
@@ -324,7 +323,7 @@ export const STARTER_MEDICAL_PROMPTS: StarterPromptSeed[] = [
       "Élabore une station ECOS de [Durée: 8 minutes] axée sur l'éducation thérapeutique et la prévention pour la situation [SDD: 309 - Prévention des risques liés au tabac] en [Spécialité: Médecine générale], niveau [Niveau: DFASM2]. Présente en Markdown : ## Profil du patient et freins à l'adhésion ; ## Consignes candidat ; ## Objectifs pédagogiques de l'entretien motivationnel ; ## Messages clés validés et plan de suivi personnalisé.",
     competence_tags: ["Education/prévention", "Entretien/Interrogatoire"],
     variables: ["Durée", "SDD", "Spécialité", "Niveau"],
-    recommended_model: "gemini-3.5-flash-lite",
+    recommended_model: GEMINI_MODEL,
     is_public: true,
     is_official: true,
     usage_count: 9,
@@ -345,7 +344,7 @@ export const STARTER_MEDICAL_PROMPTS: StarterPromptSeed[] = [
       "Annonce/ Information au patient",
     ],
     variables: ["SDD", "Spécialité", "Rôle patient"],
-    recommended_model: "gemini-3.5-flash-lite",
+    recommended_model: GEMINI_MODEL,
     is_public: true,
     is_official: true,
     usage_count: 15,
@@ -359,7 +358,7 @@ export const STARTER_MEDICAL_PROMPTS: StarterPromptSeed[] = [
       "Conçois un script de simulation relationnelle selon le protocole SPIKES pour [SDD: 327 - Annonce d'un diagnostic de maladie grave] en [Spécialité: Oncologie / Médecine interne], avec un patient au profil [Rôle patient: Sidéré puis en colère]. Détaille en Markdown : ## Scénario émotionnel en 3 phases ; ## Répliques exactes du comédien selon l'attitude de l'étudiant ; ## Formulations empathiques attendues ; ## Maladresses verbales (jargon, fausse réassurance) déclenchant un blocage.",
     competence_tags: ["Annonce/ Information au patient"],
     variables: ["SDD", "Spécialité", "Rôle patient"],
-    recommended_model: "gemini-3.5-flash-lite",
+    recommended_model: GEMINI_MODEL,
     is_public: true,
     is_official: true,
     usage_count: 12,
@@ -376,7 +375,7 @@ export const STARTER_MEDICAL_PROMPTS: StarterPromptSeed[] = [
       "Entretien/Interrogatoire",
     ],
     variables: ["SDD", "Spécialité", "Rôle patient"],
-    recommended_model: "gemini-3.5-flash-lite",
+    recommended_model: GEMINI_MODEL,
     is_public: true,
     is_official: true,
     usage_count: 7,
@@ -397,7 +396,7 @@ export const STARTER_MEDICAL_PROMPTS: StarterPromptSeed[] = [
       "Examen clinique",
     ],
     variables: ["SDD", "Spécialité", "Niveau"],
-    recommended_model: "gemini-3.5-flash-lite",
+    recommended_model: GEMINI_MODEL,
     is_public: true,
     is_official: true,
     usage_count: 22,
@@ -414,7 +413,7 @@ export const STARTER_MEDICAL_PROMPTS: StarterPromptSeed[] = [
       "Iconographie",
     ],
     variables: ["Compétence", "SDD", "Niveau"],
-    recommended_model: "gemini-3.5-flash-lite",
+    recommended_model: GEMINI_MODEL,
     is_public: true,
     is_official: true,
     usage_count: 11,
@@ -432,7 +431,7 @@ export const STARTER_MEDICAL_PROMPTS: StarterPromptSeed[] = [
       "Agis comme un ingénieur pédagogique spécialisé en Réalité Virtuelle médicale (UNIVEReSANTE VR). Transforme la situation [SDD: 161 - Douleur thoracique] ([Spécialité: Cardiologie], niveau [Niveau: DFASM2]) en scénario immersif situé dans le décor [Environnement VR: Box des urgences (SAUV)]. Structure en Markdown : ## 1. Plus-value pédagogique de la VR ; ## 2. Mise en scène initiale (scope, posture patient, ambiance sonore) ; ## 3. Arbre décisionnel en 4 scènes clés (bonne décision vs erreur clinique et évolution des constantes) ; ## 4. Dialogues courts adaptés au tournage 360° / voix de synthèse ; ## 5. 3 axes de débriefing à chaud.",
     competence_tags: ["Urgence vitale", "Communication interprofessionnelle"],
     variables: ["SDD", "Spécialité", "Niveau", "Environnement VR"],
-    recommended_model: "gemini-3.5-flash-lite",
+    recommended_model: GEMINI_MODEL,
     is_public: true,
     is_official: true,
     usage_count: 25,
@@ -446,7 +445,7 @@ export const STARTER_MEDICAL_PROMPTS: StarterPromptSeed[] = [
       "Rédige un script de dialogues immersifs en réalité virtuelle dans [Environnement VR: Chambre d'hospitalisation] pour [SDD: 162 - Dyspnée] ([Spécialité: Pneumologie], profil : [Rôle patient: Angoissé et polypnéique]) mettant en scène une collaboration médecin-infirmière (outil SBAR / SAED). Inclus en Markdown : ## Transmissions initiales SBAR de l'IDE ; ## 3 prescriptions orales en boucle fermée (closed-loop) ; ## Un aléa clinique réaliste (allergie ou désaturation rapide) ; ## Critères d'évaluation du leadership clinique.",
     competence_tags: ["Communication interprofessionnelle", "Urgence vitale"],
     variables: ["Environnement VR", "SDD", "Spécialité", "Rôle patient"],
-    recommended_model: "gemini-3.5-flash-lite",
+    recommended_model: GEMINI_MODEL,
     is_public: true,
     is_official: true,
     usage_count: 10,

@@ -25,6 +25,7 @@ import {
   Users,
   Wifi,
 } from "lucide-react";
+import { GEMINI_MODEL } from "@/lib/gemini/config";
 import {
   GEMINI_MODELS,
   useGeminiSettings,
@@ -99,7 +100,7 @@ export default function ParametresPage() {
   // État formulaire Gemini
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [selectedModel, setSelectedModel] =
-    useState<GeminiModelId>("gemini-3.5-flash-lite");
+    useState<GeminiModelId>(GEMINI_MODEL);
   const [showKey, setShowKey] = useState(false);
   const [geminiSavedMsg, setGeminiSavedMsg] = useState<string | null>(null);
   const [testingGemini, setTestingGemini] = useState(false);
@@ -532,7 +533,7 @@ export default function ParametresPage() {
             <span className="mb-2 block text-xs font-semibold text-[#0B1E36]">
               Modèle Gemini par défaut
             </span>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {GEMINI_MODELS.map((model) => {
                 const isSelected = selectedModel === model.id;
                 return (

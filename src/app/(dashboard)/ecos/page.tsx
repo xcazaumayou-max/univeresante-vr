@@ -73,7 +73,7 @@ export default function EcosPage() {
   // Sous-onglet actif dans Base ECOS & Analyse (Importer/Analyser vs Générer une station IA)
   const [workspaceTab, setWorkspaceTab] = useState<EcosWorkspaceTab>("import");
 
-  // État Générateur IA STECOS (gemini-2.5-flash)
+  // État Générateur IA STECOS (gemini-3.5-flash-lite)
   const [generatingStation, setGeneratingStation] = useState(false);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [generatedStation, setGeneratedStation] =
@@ -857,7 +857,7 @@ export default function EcosPage() {
     setCreatedVrLink(null);
   };
 
-  // Génération IA STECOS (gemini-2.5-flash, prompt système caché)
+  // Génération IA STECOS (gemini-3.5-flash-lite, prompt système caché)
   const handleGenerateStecosStation = async (
     values: StecosFormSubmitValues
   ) => {

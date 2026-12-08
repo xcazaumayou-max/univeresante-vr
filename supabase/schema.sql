@@ -269,7 +269,7 @@ create table if not exists public.ai_prompts (
   prompt_template text not null,
   system_instruction text,
   variables jsonb not null default '[]'::jsonb,
-  recommended_model text not null default 'gemini-2.5-flash',
+  recommended_model text not null default 'gemini-3.5-flash-lite',
   tags text[] not null default '{}',
   is_public boolean not null default true,
   is_favorite boolean not null default false,

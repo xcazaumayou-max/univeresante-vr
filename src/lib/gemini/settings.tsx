@@ -8,27 +8,24 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import { buildGeminiModelUrl, GEMINI_MODEL } from "@/lib/gemini/config";
 
 export const GEMINI_STORAGE_KEY = "univeresante_vr_gemini_settings_v1";
 
 export const GEMINI_MODELS = [
   {
-    id: "gemini-3.5-flash-lite",
+    id: GEMINI_MODEL,
     label: "Gemini 3.5 Flash-Lite",
     badge: "Recommandé",
-    description: "Modèle rapide et gratuit Google AI Studio, recommandé pour l'analyse ECOS.",
-  },
-  {
-    id: "gemini-2.5-flash",
-    label: "Gemini 2.5 Flash",
-    badge: "Secours",
-    description: "Modèle de secours pour les comptes disposant encore de l'accès 2.5 Flash.",
+    description:
+      "Modèle rapide et gratuit Google AI Studio, utilisé par défaut pour le générateur STECOS, l'analyse ECOS et la Promptothèque.",
   },
   {
     id: "gemini-1.5-flash",
     label: "Gemini 1.5 Flash",
     badge: "Compatibilité",
-    description: "Modèle de repli compatible pour l'extraction et le test de prompts.",
+    description:
+      "Modèle de repli compatible pour l'extraction et le test de prompts.",
   },
 ] as const;
 
@@ -57,7 +54,7 @@ interface GeminiContextValue {
 
 const DEFAULT_SETTINGS: GeminiSettings = {
   apiKey: "",
-  model: "gemini-3.5-flash-lite",
+  model: GEMINI_MODEL,
   lastVerifiedAt: null,
 };
 
@@ -72,13 +69,9 @@ export function GeminiProvider({ children }: { children: React.ReactNode }) {
       const raw = window.localStorage.getItem(GEMINI_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<GeminiSettings>;
-        const isLegacyDefault =
-          parsed.model === "gemini-2.5-flash" && !parsed.lastVerifiedAt;
-        const validModel =
-          !isLegacyDefault &&
-          GEMINI_MODELS.some((m) => m.id === parsed.model)
-            ? (parsed.model as GeminiModelId)
-            : DEFAULT_SETTINGS.model;
+        const validModel = GEMINI_MODELS.some((m) => m.id === parsed.model)
+          ? (parsed.model as GeminiModelId)
+          : DEFAULT_SETTINGS.model;
 
         setSettings({
           apiKey: typeof parsed.apiKey === "string" ? parsed.apiKey : "",
@@ -149,9 +142,7 @@ export function GeminiProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          modelToTest
-        )}?key=${encodeURIComponent(keyToTest)}`;
+        const endpoint = buildGeminiModelUrl("info", keyToTest, modelToTest);
 
         const response = await fetch(endpoint, {
           method: "GET",

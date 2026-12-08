@@ -8,8 +8,9 @@ import {
 import { OFFICIAL_R2C_SDD_CATALOG } from "@/lib/vr-production/sdd-data-356";
 import { formatSddCode } from "@/lib/vr-production/constants";
 import type { EcosCriterionItem } from "@/lib/ecos/types";
+import { buildGeminiModelUrl, GEMINI_MODEL } from "@/lib/gemini/config";
 
-export const STECOS_GEMINI_MODEL = "gemini-2.5-flash";
+export const STECOS_GEMINI_MODEL = GEMINI_MODEL;
 
 export type StecosPsFormat =
   | "Personnage interprété"
@@ -359,9 +360,11 @@ export async function generateStecosStationWithGemini(
     params.referenceCases ?? []
   );
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+  const endpoint = buildGeminiModelUrl(
+    "generateContent",
+    apiKey,
     STECOS_GEMINI_MODEL
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  );
 
   const response = await fetch(endpoint, {
     method: "POST",
