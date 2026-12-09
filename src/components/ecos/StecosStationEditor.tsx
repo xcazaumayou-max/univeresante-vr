@@ -28,6 +28,7 @@ import {
   type StecosPsFormat,
   type StecosStation,
 } from "@/lib/ecos/stecos-generator";
+import { formatAiModelBadge } from "@/lib/ai/provider";
 import { cn } from "@/lib/utils";
 
 type StecosTab = "informations" | "synopsis" | "grille";
@@ -312,6 +313,14 @@ export function StecosStationEditor({
             <span className="rounded-md bg-[#0B1E36] px-2 py-0.5 text-[10px] font-semibold text-[#38BDF8]">
               8 min · STECOS
             </span>
+            {station.aiMeta && (
+              <span
+                title="Fournisseur et modèle IA utilisés pour cette génération"
+                className="rounded-md bg-white px-2 py-0.5 font-mono text-[10px] font-medium text-[#64748B] ring-1 ring-[#E2E8F0]"
+              >
+                {formatAiModelBadge(station.aiMeta)}
+              </span>
+            )}
           </div>
           <h3 className="mt-1.5 truncate font-display text-lg font-bold text-[#0B1E36]">
             {info.titre_station}

@@ -7,6 +7,7 @@ import { LogOut, Menu, Settings, X } from "lucide-react";
 import { MAIN_NAV_ITEMS, SETTINGS_NAV_ITEM } from "@/lib/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { useGeminiSettings } from "@/lib/gemini/settings";
+import { GROQ_PRIMARY_MODEL } from "@/lib/ai/provider";
 import { cn, getInitials } from "@/lib/utils";
 
 export function TopNavbar() {
@@ -50,6 +51,7 @@ export function TopNavbar() {
   const {
     isConfigured: isGeminiConfigured,
     hydrated: geminiHydrated,
+    effectiveProvider,
     settings,
   } = useGeminiSettings();
 
@@ -65,10 +67,14 @@ export function TopNavbar() {
   const apiStatusTitle = !geminiHydrated
     ? "Vérification du statut API…"
     : isGeminiConfigured
-    ? `API Gemini connectée (${settings.model}) · ${
+    ? `IA active : ${
+        effectiveProvider === "groq"
+          ? `Groq (${GROQ_PRIMARY_MODEL})`
+          : `Google Gemini (${settings.model})`
+      } · ${
         supabaseConfigured && !isPreviewMode ? "Supabase actif" : "Aperçu local"
       }`
-    : "Clé API Gemini non configurée — ouvrir Paramètres";
+    : "Clé API IA (Groq ou Gemini) non configurée — ouvrir Paramètres";
 
   return (
     <header className="no-print sticky top-0 z-40 w-full bg-[#0B1E36]/95 text-white backdrop-blur-xl border-b border-[#00A3E0]/30 shadow-[0_6px_28px_rgba(0,163,224,0.14)]">

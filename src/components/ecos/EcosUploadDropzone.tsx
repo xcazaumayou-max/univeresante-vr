@@ -19,6 +19,7 @@ import {
   UploadCloud,
 } from "lucide-react";
 import { useGeminiSettings } from "@/lib/gemini/settings";
+import { GROQ_CONSOLE_KEYS_URL } from "@/lib/ai/provider";
 import {
   detectSupportedFileType,
   MAX_RECOMMENDED_FILE_SIZE_BYTES,
@@ -56,7 +57,11 @@ export function EcosUploadDropzone({
   const handleSaveInlineKey = () => {
     const trimmed = inlineKey.trim();
     if (!trimmed) return;
-    saveSettings({ apiKey: trimmed });
+    if (trimmed.startsWith("gsk_")) {
+      saveSettings({ groqApiKey: trimmed, provider: "groq" });
+    } else {
+      saveSettings({ apiKey: trimmed });
+    }
     setInlineKey("");
     setKeySavedToast(true);
     window.setTimeout(() => setKeySavedToast(false), 3000);
@@ -103,10 +108,20 @@ export function EcosUploadDropzone({
               </div>
               <div>
                 <h3 className="font-display text-sm font-bold text-[#0B1E36]">
-                  Clé API Google Gemini requise pour l&apos;analyse IA
+                  Clé API IA requise (Groq ou Google Gemini)
                 </h3>
                 <p className="mt-0.5 text-xs text-[#475569]">
-                  Saisissez votre clé gratuite{" "}
+                  Saisissez une clé gratuite{" "}
+                  <a
+                    href={GROQ_CONSOLE_KEYS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-0.5 font-semibold text-[#00A3E0] hover:text-[#0284C7] hover:underline"
+                  >
+                    Groq (recommandé)
+                    <ExternalLink className="h-3 w-3" />
+                  </a>{" "}
+                  ou{" "}
                   <a
                     href="https://aistudio.google.com/apikey"
                     target="_blank"
@@ -116,8 +131,7 @@ export function EcosUploadDropzone({
                     Google AI Studio
                     <ExternalLink className="h-3 w-3" />
                   </a>{" "}
-                  (stockée 100 % localement dans votre navigateur) ou gérez-la
-                  dans{" "}
+                  (stockée 100 % localement) ou gérez vos clés dans{" "}
                   <Link
                     href="/parametres"
                     className="font-semibold text-[#8B0E3E] hover:underline"
@@ -136,7 +150,7 @@ export function EcosUploadDropzone({
                 type={showKey ? "text" : "password"}
                 value={inlineKey}
                 onChange={(e) => setInlineKey(e.target.value)}
-                placeholder="Collez votre clé API Google Gemini (AIzaSy...)"
+                placeholder="Collez une clé Groq (gsk_...) ou Google Gemini (AIzaSy...)"
                 className="w-full rounded-xl border border-[#CBD5E1] bg-white py-2 pl-3.5 pr-10 font-mono text-xs text-[#0B1E36] placeholder:font-sans placeholder:text-[#94A3B8] focus:border-[#00A3E0] focus:outline-none focus:ring-2 focus:ring-[#00A3E0]/20"
               />
               <button

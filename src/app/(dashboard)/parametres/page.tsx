@@ -24,8 +24,14 @@ import {
   UserPlus,
   Users,
   Wifi,
+  Zap,
 } from "lucide-react";
 import { GEMINI_MODEL } from "@/lib/gemini/config";
+import {
+  GROQ_CONSOLE_KEYS_URL,
+  GROQ_PRIMARY_MODEL,
+  type AiProvider,
+} from "@/lib/ai/provider";
 import {
   GEMINI_MODELS,
   useGeminiSettings,
@@ -55,10 +61,14 @@ export default function ParametresPage() {
   const {
     settings,
     hydrated,
-    isConfigured: isGeminiConfigured,
+    isConfigured: isAiConfigured,
+    isGeminiConfigured,
+    isGroqConfigured,
     saveSettings,
     clearApiKey,
+    clearGroqApiKey,
     testConnection,
+    testGroqConnection,
   } = useGeminiSettings();
 
   const {
@@ -97,7 +107,14 @@ export default function ParametresPage() {
     text: string;
   } | null>(null);
 
-  // État formulaire Gemini
+  // État formulaire IA (Groq + Google Gemini)
+  const [selectedProvider, setSelectedProvider] = useState<AiProvider>("groq");
+  const [groqApiKeyInput, setGroqApiKeyInput] = useState("");
+  const [showGroqKey, setShowGroqKey] = useState(false);
+  const [testingGroq, setTestingGroq] = useState(false);
+  const [groqTestResult, setGroqTestResult] = useState<GeminiTestResult | null>(
+    null
+  );
   const [apiKeyInput, setApiKeyInput] = useState("");
   const [selectedModel, setSelectedModel] =
     useState<GeminiModelId>(GEMINI_MODEL);
@@ -118,10 +135,12 @@ export default function ParametresPage() {
 
   useEffect(() => {
     if (hydrated) {
+      setSelectedProvider(settings.provider);
+      setGroqApiKeyInput(settings.groqApiKey);
       setApiKeyInput(settings.apiKey);
       setSelectedModel(settings.model);
     }
-  }, [hydrated, settings.apiKey, settings.model]);
+  }, [hydrated, settings.provider, settings.groqApiKey, settings.apiKey, settings.model]);
 
   useEffect(() => {
     if (profile) {
@@ -304,20 +323,52 @@ export default function ParametresPage() {
     [managedUsers]
   );
 
-  const handleSaveGemini = (e: React.FormEvent) => {
+  const handleSaveAiSettings = (e: React.FormEvent) => {
     e.preventDefault();
     setTestResult(null);
+    setGroqTestResult(null);
+    const trimmedGemini = apiKeyInput.trim();
+    const trimmedGroq = groqApiKeyInput.trim();
+
     saveSettings({
-      apiKey: apiKeyInput.trim(),
+      provider: selectedProvider,
+      groqApiKey: trimmedGroq,
+      groqLastVerifiedAt:
+        trimmedGroq === settings.groqApiKey
+          ? settings.groqLastVerifiedAt
+          : null,
+      apiKey: trimmedGemini,
       model: selectedModel,
       lastVerifiedAt:
-        apiKeyInput.trim() === settings.apiKey ? settings.lastVerifiedAt : null,
+        trimmedGemini === settings.apiKey ? settings.lastVerifiedAt : null,
     });
     setGeminiSavedMsg(
-      apiKeyInput.trim()
-        ? "Clé API Gemini et modèle enregistrés localement dans ce navigateur."
+      trimmedGroq || trimmedGemini
+        ? `Préférences IA enregistrées localement (fournisseur par défaut : ${
+            selectedProvider === "groq" ? "Groq" : "Google Gemini"
+          }).`
         : "Préférences enregistrées (aucune clé API active)."
     );
+  };
+
+  const handleTestGroq = async () => {
+    setGeminiSavedMsg(null);
+    setTestingGroq(true);
+    setGroqTestResult(null);
+
+    try {
+      const result = await testGroqConnection(groqApiKeyInput.trim());
+      setGroqTestResult(result);
+    } finally {
+      setTestingGroq(false);
+    }
+  };
+
+  const handleClearGroq = () => {
+    clearGroqApiKey();
+    setGroqApiKeyInput("");
+    setGroqTestResult(null);
+    setGeminiSavedMsg("La clé API Groq a été supprimée du stockage local.");
   };
 
   const handleTestGemini = async () => {
@@ -396,9 +447,16 @@ export default function ParametresPage() {
       }).format(new Date(settings.lastVerifiedAt))
     : null;
 
+  const formattedGroqVerifiedDate = settings.groqLastVerifiedAt
+    ? new Intl.DateTimeFormat("fr-FR", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }).format(new Date(settings.groqLastVerifiedAt))
+    : null;
+
   return (
     <div className="space-y-6">
-      {/* SECTION 1 : Configuration locale clé API Google Gemini */}
+      {/* SECTION 1 : Configuration locale IA (Groq & Google Gemini) */}
       <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6 sm:p-7 shadow-soft">
         <div className="flex flex-col gap-4 border-b border-[#E2E8F0] pb-5 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3.5">
@@ -408,13 +466,13 @@ export default function ParametresPage() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-display text-lg font-bold text-[#0B1E36]">
-                  Clé API Google Gemini (Google AI Studio)
+                  Configuration IA — Groq &amp; Google Gemini
                 </h2>
                 {hydrated && (
                   <span
                     className={cn(
                       "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
-                      isGeminiConfigured
+                      isAiConfigured
                         ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
                         : "bg-amber-50 text-amber-700 ring-1 ring-amber-200"
                     )}
@@ -422,16 +480,24 @@ export default function ParametresPage() {
                     <span
                       className={cn(
                         "h-1.5 w-1.5 rounded-full",
-                        isGeminiConfigured ? "bg-emerald-500" : "bg-amber-500"
+                        isAiConfigured ? "bg-emerald-500" : "bg-amber-500"
                       )}
                     />
-                    {isGeminiConfigured ? "Configurée" : "Non configurée"}
+                    {isGroqConfigured && isGeminiConfigured
+                      ? "Groq + Gemini actifs (bascule auto)"
+                      : isGroqConfigured
+                      ? "Groq configuré"
+                      : isGeminiConfigured
+                      ? "Gemini configuré"
+                      : "Non configurée"}
                   </span>
                 )}
               </div>
               <p className="mt-1 text-sm text-[#64748B]">
-                Alimente l&apos;analyse IA des sujets ECOS et le banc de test de
-                la Promptothèque, sans aucun coût serveur.
+                Alimente le générateur de stations STECOS, l&apos;analyse
+                d&apos;annales ECOS et la Promptothèque IA. Configurez les deux
+                clés gratuites pour bénéficier d&apos;une bascule automatique en
+                cas de surcharge.
               </p>
             </div>
           </div>
@@ -444,20 +510,11 @@ export default function ParametresPage() {
             >
               📥 Tutoriel Activation Clé IA (PDF)
             </a>
-            <a
-              href="https://aistudio.google.com/apikey"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0B1E36] transition hover:border-[#00A3E0] hover:bg-[#EEF9FE]/60 hover:text-[#0369A1]"
-            >
-              Obtenir une clé gratuite
-              <ExternalLink className="h-3.5 w-3.5" />
-            </a>
           </div>
         </div>
 
-        {/* Bandeau d'accueil discret si la clé Gemini n'est pas encore configurée */}
-        {hydrated && !isGeminiConfigured && (
+        {/* Bandeau d'accueil discret si aucune clé IA n'est encore configurée */}
+        {hydrated && !isAiConfigured && (
           <div className="mt-5 flex flex-col gap-3 rounded-xl border border-cyan-500/35 bg-[#0B1E36] px-4 py-3.5 text-white shadow-sm sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-2.5 text-xs leading-relaxed text-slate-200">
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-cyan-400" />
@@ -465,8 +522,9 @@ export default function ParametresPage() {
                 <strong className="font-semibold text-white">
                   Bienvenue dans l&apos;équipe UNIVEReSANTE VR !
                 </strong>{" "}
-                Pour activer l&apos;analyse automatique des stations ECOS,
-                activez votre clé gratuite avec notre guide.
+                Pour activer l&apos;analyse et la génération automatique des
+                stations ECOS, ajoutez une clé gratuite Groq (sans carte
+                bancaire) ou Google Gemini.
               </p>
             </div>
             <a
@@ -479,21 +537,248 @@ export default function ParametresPage() {
           </div>
         )}
 
-        <form onSubmit={handleSaveGemini} className="mt-6 space-y-6">
-          {/* Champ Clé API */}
+        <form onSubmit={handleSaveAiSettings} className="mt-6 space-y-6">
+          {/* Sélecteur de fournisseur IA par défaut */}
           <div>
-            <div className="mb-1.5 flex items-center justify-between">
-              <label
-                htmlFor="geminiApiKey"
-                className="text-xs font-semibold text-[#0B1E36]"
+            <span className="mb-2 block text-xs font-semibold text-[#0B1E36]">
+              Fournisseur IA par défaut
+            </span>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedProvider("groq");
+                  setGeminiSavedMsg(null);
+                }}
+                className={cn(
+                  "rounded-xl border p-4 text-left transition-all",
+                  selectedProvider === "groq"
+                    ? "border-[#00A3E0] bg-[#EEF9FE]/80 ring-2 ring-[#00A3E0]/20"
+                    : "border-[#E2E8F0] bg-[#F8FAFC]/60 hover:border-[#CBD5E1] hover:bg-white"
+                )}
               >
-                Clé API Google AI Studio
-              </label>
-              {formattedVerifiedDate && (
-                <span className="text-[11px] font-medium text-emerald-700">
-                  Vérifiée le {formattedVerifiedDate}
-                </span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold text-[#0B1E36]">
+                    <Zap className="h-4 w-4 text-[#00A3E0]" />
+                    Groq
+                  </span>
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                      selectedProvider === "groq"
+                        ? "bg-[#00A3E0] text-white"
+                        : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    )}
+                  >
+                    Recommandé — rapide et sans surcharge
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#64748B]">
+                  API gratuite sans carte bancaire (<code className="font-mono text-[11px]">{GROQ_PRIMARY_MODEL}</code>, secours{" "}
+                  <code className="font-mono text-[11px]">llama-3.3-70b-versatile</code>). Idéal pour éviter les erreurs de forte demande.
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedProvider("gemini");
+                  setGeminiSavedMsg(null);
+                }}
+                className={cn(
+                  "rounded-xl border p-4 text-left transition-all",
+                  selectedProvider === "gemini"
+                    ? "border-[#00A3E0] bg-[#EEF9FE]/80 ring-2 ring-[#00A3E0]/20"
+                    : "border-[#E2E8F0] bg-[#F8FAFC]/60 hover:border-[#CBD5E1] hover:bg-white"
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold text-[#0B1E36]">
+                    <Sparkles className="h-4 w-4 text-[#8B0E3E]" />
+                    Google Gemini
+                  </span>
+                  <span
+                    className={cn(
+                      "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                      selectedProvider === "gemini"
+                        ? "bg-[#00A3E0] text-white"
+                        : "bg-white text-[#64748B] border border-[#E2E8F0]"
+                    )}
+                  >
+                    Longs PDF &amp; secours auto
+                  </span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#64748B]">
+                  Google AI Studio (<code className="font-mono text-[11px]">{GEMINI_MODEL}</code>). Automatiquement privilégié pour l&apos;import de très longs PDF s&apos;il est configuré.
+                </p>
+              </button>
+            </div>
+          </div>
+
+          {/* BLOC 1 : Clé API Groq (gratuite, sans carte bancaire) */}
+          <div className="rounded-2xl border border-[#00A3E0]/25 bg-gradient-to-br from-[#F8FAFC] via-white to-[#EEF9FE]/50 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <label
+                  htmlFor="groqApiKey"
+                  className="text-xs font-bold text-[#0B1E36]"
+                >
+                  Clé API Groq (gratuite, sans carte bancaire)
+                </label>
+                {hydrated && (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                      isGroqConfigured
+                        ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                        : "bg-slate-100 text-slate-600 ring-1 ring-slate-200"
+                    )}
+                  >
+                    {isGroqConfigured ? "Configurée" : "Non configurée"}
+                  </span>
+                )}
+                {formattedGroqVerifiedDate && (
+                  <span className="text-[11px] font-medium text-emerald-700">
+                    · Vérifiée le {formattedGroqVerifiedDate}
+                  </span>
+                )}
+              </div>
+
+              <a
+                href={GROQ_CONSOLE_KEYS_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#00A3E0]/35 bg-white px-3 py-1.5 text-xs font-semibold text-[#0369A1] transition hover:border-[#00A3E0] hover:bg-[#EEF9FE]"
+              >
+                Créer une clé gratuite Groq
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
+
+            <div className="relative">
+              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+              <input
+                id="groqApiKey"
+                type={showGroqKey ? "text" : "password"}
+                value={groqApiKeyInput}
+                onChange={(e) => {
+                  setGroqApiKeyInput(e.target.value);
+                  setGeminiSavedMsg(null);
+                  setGroqTestResult(null);
+                }}
+                placeholder="gsk_..."
+                autoComplete="off"
+                spellCheck={false}
+                className="w-full rounded-xl border border-[#E2E8F0] bg-white py-2.5 pl-10 pr-11 font-mono text-sm text-[#0B1E36] placeholder:font-sans placeholder:text-[#94A3B8] transition focus:border-[#00A3E0] focus:outline-none focus:ring-2 focus:ring-[#00A3E0]/20"
+              />
+              <button
+                type="button"
+                onClick={() => setShowGroqKey((prev) => !prev)}
+                aria-label={
+                  showGroqKey
+                    ? "Masquer la clé API Groq"
+                    : "Afficher la clé API Groq"
+                }
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0B1E36]"
+              >
+                {showGroqKey ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={testingGroq || !groqApiKeyInput.trim()}
+                onClick={() => void handleTestGroq()}
+                className="inline-flex items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0B1E36] transition hover:border-[#00A3E0] hover:bg-[#EEF9FE]/50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {testingGroq ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00A3E0]" />
+                    Test Groq en cours…
+                  </>
+                ) : (
+                  <>
+                    <Wifi className="h-3.5 w-3.5 text-[#00A3E0]" />
+                    Tester la clé Groq
+                  </>
+                )}
+              </button>
+
+              {isGroqConfigured && (
+                <button
+                  type="button"
+                  onClick={handleClearGroq}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#8B0E3E] transition hover:bg-[#FDF2F6]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Supprimer la clé Groq
+                </button>
               )}
+            </div>
+
+            {groqTestResult && (
+              <div
+                role={groqTestResult.ok ? "status" : "alert"}
+                className={cn(
+                  "flex items-start gap-2.5 rounded-xl border px-4 py-3 text-xs",
+                  groqTestResult.ok
+                    ? "border-emerald-200 bg-emerald-50/80 text-emerald-800"
+                    : "border-red-200 bg-red-50/80 text-red-700"
+                )}
+              >
+                {groqTestResult.ok ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                ) : (
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+                )}
+                <span>{groqTestResult.message}</span>
+              </div>
+            )}
+          </div>
+
+          {/* BLOC 2 : Clé API Google Gemini (Google AI Studio) */}
+          <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC]/60 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <label
+                  htmlFor="geminiApiKey"
+                  className="text-xs font-bold text-[#0B1E36]"
+                >
+                  Clé API Google Gemini (Google AI Studio)
+                </label>
+                {hydrated && (
+                  <span
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                      isGeminiConfigured
+                        ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                        : "bg-slate-100 text-slate-600 ring-1 ring-slate-200"
+                    )}
+                  >
+                    {isGeminiConfigured ? "Configurée" : "Non configurée"}
+                  </span>
+                )}
+                {formattedVerifiedDate && (
+                  <span className="text-[11px] font-medium text-emerald-700">
+                    · Vérifiée le {formattedVerifiedDate}
+                  </span>
+                )}
+              </div>
+
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1E36] transition hover:border-[#00A3E0] hover:bg-[#EEF9FE]/60 hover:text-[#0369A1]"
+              >
+                Obtenir une clé Gemini
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
             </div>
 
             <div className="relative">
@@ -505,19 +790,20 @@ export default function ParametresPage() {
                 onChange={(e) => {
                   setApiKeyInput(e.target.value);
                   setGeminiSavedMsg(null);
+                  setTestResult(null);
                 }}
                 placeholder="AIzaSy..."
                 autoComplete="off"
                 spellCheck={false}
-                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2.5 pl-10 pr-11 font-mono text-sm text-[#0B1E36] placeholder:font-sans placeholder:text-[#94A3B8] transition focus:border-[#00A3E0] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A3E0]/20"
+                className="w-full rounded-xl border border-[#E2E8F0] bg-white py-2.5 pl-10 pr-11 font-mono text-sm text-[#0B1E36] placeholder:font-sans placeholder:text-[#94A3B8] transition focus:border-[#00A3E0] focus:outline-none focus:ring-2 focus:ring-[#00A3E0]/20"
               />
               <button
                 type="button"
                 onClick={() => setShowKey((prev) => !prev)}
                 aria-label={
-                  showKey ? "Masquer la clé API" : "Afficher la clé API"
+                  showKey ? "Masquer la clé API Gemini" : "Afficher la clé API Gemini"
                 }
-                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#64748B] hover:bg-white hover:text-[#0B1E36]"
+                className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-[#64748B] hover:bg-[#F8FAFC] hover:text-[#0B1E36]"
               >
                 {showKey ? (
                   <EyeOff className="h-4 w-4" />
@@ -526,56 +812,107 @@ export default function ParametresPage() {
                 )}
               </button>
             </div>
-          </div>
 
-          {/* Sélecteur de modèle Gemini */}
-          <div>
-            <span className="mb-2 block text-xs font-semibold text-[#0B1E36]">
-              Modèle Gemini par défaut
-            </span>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              {GEMINI_MODELS.map((model) => {
-                const isSelected = selectedModel === model.id;
-                return (
-                  <button
-                    key={model.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedModel(model.id);
-                      setGeminiSavedMsg(null);
-                    }}
-                    className={cn(
-                      "rounded-xl border p-3.5 text-left transition-all",
-                      isSelected
-                        ? "border-[#00A3E0] bg-[#EEF9FE]/70 ring-2 ring-[#00A3E0]/20"
-                        : "border-[#E2E8F0] bg-[#F8FAFC]/60 hover:border-[#CBD5E1] hover:bg-white"
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-sm font-semibold text-[#0B1E36]">
-                        {model.label}
-                      </span>
-                      <span
-                        className={cn(
-                          "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                          isSelected
-                            ? "bg-[#00A3E0] text-white"
-                            : "bg-white text-[#64748B] border border-[#E2E8F0]"
-                        )}
-                      >
-                        {model.badge}
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-xs leading-relaxed text-[#64748B]">
-                      {model.description}
-                    </p>
-                  </button>
-                );
-              })}
+            {/* Sélecteur de modèle Gemini */}
+            <div>
+              <span className="mb-2 block text-xs font-semibold text-[#0B1E36]">
+                Modèle Gemini par défaut
+              </span>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                {GEMINI_MODELS.map((model) => {
+                  const isSelected = selectedModel === model.id;
+                  return (
+                    <button
+                      key={model.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedModel(model.id);
+                        setGeminiSavedMsg(null);
+                      }}
+                      className={cn(
+                        "rounded-xl border p-3.5 text-left transition-all",
+                        isSelected
+                          ? "border-[#00A3E0] bg-white ring-2 ring-[#00A3E0]/20"
+                          : "border-[#E2E8F0] bg-white/70 hover:border-[#CBD5E1] hover:bg-white"
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-display text-sm font-semibold text-[#0B1E36]">
+                          {model.label}
+                        </span>
+                        <span
+                          className={cn(
+                            "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                            isSelected
+                              ? "bg-[#00A3E0] text-white"
+                              : "bg-white text-[#64748B] border border-[#E2E8F0]"
+                          )}
+                        >
+                          {model.badge}
+                        </span>
+                      </div>
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#64748B]">
+                        {model.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                disabled={testingGemini || !apiKeyInput.trim()}
+                onClick={() => void handleTestGemini()}
+                className="inline-flex items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0B1E36] transition hover:border-[#00A3E0] hover:bg-[#EEF9FE]/50 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {testingGemini ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#00A3E0]" />
+                    Test Gemini en cours…
+                  </>
+                ) : (
+                  <>
+                    <Wifi className="h-3.5 w-3.5 text-[#00A3E0]" />
+                    Tester la clé Gemini
+                  </>
+                )}
+              </button>
+
+              {isGeminiConfigured && (
+                <button
+                  type="button"
+                  onClick={handleClearGemini}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-[#8B0E3E] transition hover:bg-[#FDF2F6]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Supprimer la clé Gemini
+                </button>
+              )}
+            </div>
+
+            {testResult && (
+              <div
+                role={testResult.ok ? "status" : "alert"}
+                className={cn(
+                  "flex items-start gap-2.5 rounded-xl border px-4 py-3 text-xs",
+                  testResult.ok
+                    ? "border-emerald-200 bg-emerald-50/80 text-emerald-800"
+                    : "border-red-200 bg-red-50/80 text-red-700"
+                )}
+              >
+                {testResult.ok ? (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                ) : (
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
+                )}
+                <span>{testResult.message}</span>
+              </div>
+            )}
           </div>
 
-          {/* Retours visuels */}
+          {/* Retour visuel global d'enregistrement */}
           {geminiSavedMsg && (
             <div
               role="status"
@@ -586,66 +923,15 @@ export default function ParametresPage() {
             </div>
           )}
 
-          {testResult && (
-            <div
-              role={testResult.ok ? "status" : "alert"}
-              className={cn(
-                "flex items-start gap-2.5 rounded-xl border px-4 py-3 text-xs",
-                testResult.ok
-                  ? "border-emerald-200 bg-emerald-50/80 text-emerald-800"
-                  : "border-red-200 bg-red-50/80 text-red-700"
-              )}
-            >
-              {testResult.ok ? (
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
-              ) : (
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
-              )}
-              <span>{testResult.message}</span>
-            </div>
-          )}
-
-          {/* Actions Gemini */}
+          {/* Bouton principal d'enregistrement */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <button
-                type="submit"
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow"
-              >
-                <Save className="h-4 w-4" />
-                Enregistrer localement
-              </button>
-
-              <button
-                type="button"
-                disabled={testingGemini || !apiKeyInput.trim()}
-                onClick={() => void handleTestGemini()}
-                className="inline-flex items-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-4 py-2.5 text-xs font-semibold text-[#0B1E36] transition hover:border-[#00A3E0] hover:bg-[#EEF9FE]/50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {testingGemini ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin text-[#00A3E0]" />
-                    Test en cours…
-                  </>
-                ) : (
-                  <>
-                    <Wifi className="h-4 w-4 text-[#00A3E0]" />
-                    Tester la connexion
-                  </>
-                )}
-              </button>
-            </div>
-
-            {isGeminiConfigured && (
-              <button
-                type="button"
-                onClick={handleClearGemini}
-                className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-[#8B0E3E] transition hover:bg-[#FDF2F6]"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                Supprimer la clé
-              </button>
-            )}
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow"
+            >
+              <Save className="h-4 w-4" />
+              Enregistrer la configuration IA localement
+            </button>
           </div>
 
           {/* Encart confidentialité */}
@@ -655,12 +941,13 @@ export default function ParametresPage() {
               <strong className="font-semibold text-[#0B1E36]">
                 Stockage 100 % local (Zero-Cost &amp; Confidentialité) :
               </strong>{" "}
-              Votre clé API Google Gemini est sauvegardée exclusivement dans le{" "}
+              Vos clés API Groq et Google Gemini sont sauvegardées exclusivement
+              dans le{" "}
               <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] border border-[#E2E8F0]">
                 localStorage
               </code>{" "}
-              de votre navigateur. Elle n&apos;est jamais enregistrée dans la
-              base de données Supabase ni transmise à un serveur intermédiaire.
+              de votre navigateur. Elles ne sont jamais enregistrées dans
+              Supabase ni transmises à un serveur intermédiaire.
             </p>
           </div>
         </form>
@@ -1189,6 +1476,22 @@ export default function ParametresPage() {
                   )}
                 >
                   {supabaseConfigured ? "Connecté" : "À configurer"}
+                </span>
+              </li>
+
+              <li className="flex items-center justify-between rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
+                <span className="font-medium text-[#0B1E36]">
+                  Groq API (Recommandé)
+                </span>
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                    isGroqConfigured
+                      ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                      : "bg-slate-100 text-slate-600 ring-1 ring-slate-200"
+                  )}
+                >
+                  {isGroqConfigured ? "Clé locale OK" : "En attente"}
                 </span>
               </li>
 

@@ -29,10 +29,15 @@ import {
   type DocumentExtractionResult,
 } from "@/lib/ecos/document-extractor";
 import {
-  analyzeEcosWithGemini,
+  analyzeEcosWithAi,
   createDemoMultiEcosDrafts,
   ECOS_GEMINI_PRIMARY_MODEL,
 } from "@/lib/ecos/gemini-analyzer";
+import {
+  formatAiModelBadge,
+  GROQ_PRIMARY_MODEL,
+  type AiExecutionMeta,
+} from "@/lib/ai/provider";
 import {
   ecosDraftToDbPayload,
   type StructuredEcosDraft,
@@ -78,8 +83,11 @@ export default function EcosPage() {
     supabaseConfigured,
     isPreviewMode,
   } = useAuth();
-  const { settings: geminiSettings, isConfigured: isGeminiConfigured } =
-    useGeminiSettings();
+  const {
+    settings: geminiSettings,
+    isConfigured: isGeminiConfigured,
+    effectiveProvider,
+  } = useGeminiSettings();
 
   // Attributions de stations ECOS (comptes inscrits + personnes externes)
   const {
@@ -120,6 +128,8 @@ export default function EcosPage() {
   const [analysisStage, setAnalysisStage] = useState<AnalysisStage>("idle");
   const [extractionInfo, setExtractionInfo] =
     useState<DocumentExtractionResult | null>(null);
+  const [lastAnalysisAiMeta, setLastAnalysisAiMeta] =
+    useState<AiExecutionMeta | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
 
   // Session d'édition multi-cas (ou mono-cas depuis la bibliothèque)
@@ -265,22 +275,26 @@ export default function EcosPage() {
       const extracted = await extractDocumentTextLocally(file);
       setExtractionInfo(extracted);
 
-      // Étape 2 : Analyse par Google Gemini (gemini-3.5-flash-lite + fallback auto)
+      // Étape 2 : Analyse par le service IA unifié (Groq / Google Gemini + bascule auto)
       setAnalysisStage("analyzing");
-      const results = await analyzeEcosWithGemini({
+      setLastAnalysisAiMeta(null);
+      const { drafts: results, aiMeta } = await analyzeEcosWithAi({
         extractedText: extracted.text,
         sourceFilename: extracted.fileName,
-        apiKey: geminiSettings.apiKey,
-        model: ECOS_GEMINI_PRIMARY_MODEL,
+        provider: geminiSettings.provider,
+        groqApiKey: geminiSettings.groqApiKey,
+        geminiApiKey: geminiSettings.apiKey,
+        model: geminiSettings.model ?? ECOS_GEMINI_PRIMARY_MODEL,
       });
 
       // Étape 3 : 1 ou plusieurs fiches ECOS prêtes !
+      setLastAnalysisAiMeta(aiMeta);
       openAnalyzedDrafts(results);
       showToast(
         "success",
         `${results.length} cas ECOS détecté${
           results.length > 1 ? "s" : ""
-        } depuis ${extracted.fileName}.`
+        } depuis ${extracted.fileName} (${formatAiModelBadge(aiMeta)}).`
       );
     } catch (err) {
       setAnalysisStage("idle");
@@ -307,27 +321,31 @@ export default function EcosPage() {
       charCount: rawText.length,
     });
     setAnalysisStage("analyzing");
+    setLastAnalysisAiMeta(null);
 
     try {
-      const results = await analyzeEcosWithGemini({
+      const { drafts: results, aiMeta } = await analyzeEcosWithAi({
         extractedText: rawText,
         sourceFilename: "Saisie directe",
-        apiKey: geminiSettings.apiKey,
-        model: ECOS_GEMINI_PRIMARY_MODEL,
+        provider: geminiSettings.provider,
+        groqApiKey: geminiSettings.groqApiKey,
+        geminiApiKey: geminiSettings.apiKey,
+        model: geminiSettings.model ?? ECOS_GEMINI_PRIMARY_MODEL,
       });
+      setLastAnalysisAiMeta(aiMeta);
       openAnalyzedDrafts(results);
       showToast(
         "success",
         `${results.length} cas ECOS structuré${
           results.length > 1 ? "s" : ""
-        } par Gemini.`
+        } via ${formatAiModelBadge(aiMeta)}.`
       );
     } catch (err) {
       setAnalysisStage("idle");
       setAnalysisError(
         err instanceof Error
           ? err.message
-          : "Erreur lors de l'analyse du texte par Gemini."
+          : "Erreur lors de l'analyse du texte par l'IA."
       );
     }
   };
@@ -900,7 +918,10 @@ export default function EcosPage() {
         .filter((c): c is EcosCase => Boolean(c));
 
       const station = await generateStecosStationWithGemini({
-        apiKey: geminiSettings.apiKey,
+        provider: geminiSettings.provider,
+        groqApiKey: geminiSettings.groqApiKey,
+        geminiApiKey: geminiSettings.apiKey,
+        geminiModel: geminiSettings.model,
         sddNumber: values.sddNumber,
         primaryCompetence: values.primaryCompetence,
         secondaryCompetence: values.secondaryCompetence,
@@ -912,7 +933,9 @@ export default function EcosPage() {
       setGeneratedStation(station);
       showToast(
         "success",
-        `Station ECOS « ${station.informations_et_liens.titre_station} » générée avec succès !`
+        `Station ECOS « ${station.informations_et_liens.titre_station} » générée${
+          station.aiMeta ? ` (${formatAiModelBadge(station.aiMeta)})` : ""
+        } !`
       );
     } catch (err) {
       setGenerationError(
@@ -1177,7 +1200,12 @@ export default function EcosPage() {
         <AnalysisStepper
           stage={analysisStage}
           extractionInfo={extractionInfo}
-          modelName={ECOS_GEMINI_PRIMARY_MODEL}
+          modelName={
+            effectiveProvider === "groq"
+              ? `Groq · ${GROQ_PRIMARY_MODEL}`
+              : `Google Gemini · ${geminiSettings.model ?? ECOS_GEMINI_PRIMARY_MODEL}`
+          }
+          aiMeta={lastAnalysisAiMeta}
           detectedCount={drafts.length}
         />
       )}

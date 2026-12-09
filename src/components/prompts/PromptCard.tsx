@@ -27,8 +27,9 @@ import {
   interpolatePrompt,
   parsePromptVariables,
   parseVariableTokenContent,
-  runGeminiPromptTest,
+  runAiPromptTest,
 } from "@/lib/prompts/constants";
+import { formatAiModelBadge, GROQ_PRIMARY_MODEL } from "@/lib/ai/provider";
 import { ECOS_GEMINI_PRIMARY_MODEL } from "@/lib/ecos/gemini-analyzer";
 import { useGeminiSettings } from "@/lib/gemini/settings";
 import { MarkdownRenderer } from "@/components/prompts/MarkdownRenderer";
@@ -133,7 +134,11 @@ export function PromptCard({
   onDelete,
   onCopied,
 }: PromptCardProps) {
-  const { settings, isConfigured } = useGeminiSettings();
+  const { settings, isConfigured, effectiveProvider } = useGeminiSettings();
+  const activeModelDisplay =
+    effectiveProvider === "groq"
+      ? `Groq · ${GROQ_PRIMARY_MODEL}`
+      : `Google Gemini · ${settings.model ?? ECOS_GEMINI_PRIMARY_MODEL}`;
 
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [testerOpen, setTesterOpen] = useState(false);
@@ -192,17 +197,20 @@ export function PromptCard({
     setRunningTest(true);
 
     try {
-      const res = await runGeminiPromptTest({
+      const res = await runAiPromptTest({
         prompt: interpolated,
-        apiKey: settings.apiKey,
+        provider: settings.provider,
+        groqApiKey: settings.groqApiKey,
+        geminiApiKey: settings.apiKey,
+        geminiModel: settings.model,
       });
       setTestOutput(res.text);
-      setTestModelUsed(res.modelUsed);
+      setTestModelUsed(formatAiModelBadge(res.aiMeta));
     } catch (err) {
       setTestError(
         err instanceof Error
           ? err.message
-          : "Erreur lors de l'exécution du prompt sur Gemini."
+          : "Erreur lors de l'exécution du prompt IA."
       );
     } finally {
       setRunningTest(false);
@@ -387,13 +395,13 @@ export function PromptCard({
         </div>
       </div>
 
-      {/* Zone rétractable : Banc de test direct avec Gemini + Rendu Markdown */}
+      {/* Zone rétractable : Banc de test direct IA (Groq / Gemini) + Rendu Markdown */}
       {testerOpen && (
         <div className="rounded-b-2xl border-t border-[#00A3E0]/25 bg-gradient-to-b from-[#EEF9FE]/60 via-[#F8FAFC] to-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0369A1]">
               <Sparkles className="h-3.5 w-3.5 text-[#00A3E0]" />
-              Testeur Gemini en direct · {ECOS_GEMINI_PRIMARY_MODEL}
+              Testeur IA en direct · {activeModelDisplay}
             </span>
 
             {!isConfigured && (
@@ -402,7 +410,7 @@ export function PromptCard({
                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8B0E3E] hover:underline"
               >
                 <KeyRound className="h-3 w-3" />
-                Configurer la clé API Gemini →
+                Configurer une clé IA (Groq / Gemini) →
               </Link>
             )}
           </div>
@@ -434,7 +442,7 @@ export function PromptCard({
 
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] text-[#64748B]">
-              Modèle : <code className="font-mono text-[#0B1E36]">{ECOS_GEMINI_PRIMARY_MODEL}</code>
+              IA active : <code className="font-mono text-[#0B1E36]">{activeModelDisplay}</code>
             </span>
             <button
               type="button"

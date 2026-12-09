@@ -13,10 +13,16 @@ import {
 } from "@/lib/vr-production/constants";
 import type { GeminiModelId } from "@/lib/gemini/settings";
 import {
-  buildGeminiModelUrl,
   GEMINI_FALLBACK_MODELS,
   GEMINI_MODEL,
 } from "@/lib/gemini/config";
+import {
+  callUnifiedAi,
+  GROQ_DEFAULT_MAX_USER_CHARS,
+  LONG_DOCUMENT_CHAR_THRESHOLD,
+  type AiExecutionMeta,
+  type AiProvider,
+} from "@/lib/ai/provider";
 import type { EcosCriterionItem, StructuredEcosDraft } from "@/lib/ecos/types";
 
 const MAX_INPUT_CHARS = 120_000;
@@ -34,25 +40,22 @@ function buildCompactSddReferenceIndex(): string {
   );
 }
 
-const SYSTEM_PROMPT_ECOS_R2C = `Tu es un médecin enseignant universitaire, expert en docimologie médicale, en réforme du 2e cycle des études médicales (R2C) et en conception de stations ECOS (Examens Cliniques Objectifs Structurés) et de simulation en Réalité Virtuelle (UniverESante VR).
+const SYSTEM_PROMPT_ECOS_R2C_HEADER = `Tu es un médecin enseignant universitaire, expert en docimologie médicale, en réforme du 2e cycle des études médicales (R2C) et en conception de stations ECOS (Examens Cliniques Objectifs Structurés) et de simulation en Réalité Virtuelle (UniverESante VR).
 
 Ta mission : analyser L'INTÉGRALITÉ du texte brut extrait d'un document pédagogique médical (PDF, Word ou PowerPoint) pouvant contenir UN OU PLUSIEURS cas / stations ECOS à la suite, détecter TOUTES les stations ou situations cliniques distinctes présentes dans le document, et renvoyer un objet JSON strict contenant un tableau \`ecos_cases: [...]\`.
 
 RÈGLES IMPÉRATIVES :
 1. Détection exhaustive multi-stations : parcours l'ensemble du document du début à la fin. Si le document contient 1 seule station, renvoie un tableau \`ecos_cases\` de 1 élément. S'il contient 2, 3, 5, 10 stations ou plus, extrais CHAQUE station séparément dans le tableau \`ecos_cases\` sans en omettre ni les fusionner.
-2. Situation de Départ (SDD) : pour CHAQUE cas, identifie le numéro EXACT (entre 1 et 356) et l'intitulé OFFICIEL parmi la liste nationale des 356 SDD R2C fournie ci-dessous.
+2. Situation de Départ (SDD) : pour CHAQUE cas, identifie le numéro EXACT (entre 1 et 356) et l'intitulé OFFICIEL de la SDD R2C nationale correspondante.
 3. Compétences ECOS : pour CHAQUE cas, sélectionne 1 à 4 compétences STRICTEMENT parmi cette liste exacte (respecte l'orthographe au caractère près) :
 ${ECOS_COMPETENCES.map((c) => `   - "${c}"`).join("\n")}
 4. Consignes pour le candidat : durée standard de 7 ou 8 minutes, contexte clinique clair (lieu, rôle, âge/sexe du patient), mission précise, et limites éventuelles (ce qu'il ne faut pas faire).
 5. Rôle et comportement du patient standardisé : identité, état émotionnel/attitude, éléments à dire spontanément dès l'entrée de l'étudiant, réponses aux questions ouvertes, réponses délivrées UNIQUEMENT sur questions fermées/ciblées, et constantes/examen physique à remettre si demandés.
 6. Grille critériée d'évaluation : pour CHAQUE cas, construis une grille docimologique structurée de 8 à 16 critères observables, répartis par compétence, dont la SOMME TOTALE fait EXACTEMENT 20 points (critères binaires OUI/NON ou pondérés). Chaque critère doit être objectif, non ambigu et directement évaluable par un examinateur.
 7. Analyse docimologique & Potentiel VR : résume la pertinence du cas, cite 2-3 points forts, 2-3 axes d'amélioration, évalue si le scénario se prête à la Réalité Virtuelle (vr_compatible: true/false), et propose un pitch VR, un objectif pédagogique d'immersion et un décor 3D/360° adapté.
-8. Langue : français médical universitaire impeccable. Si certaines informations manquent dans le document source pour une station, formule-les de manière cliniquement rigoureuse et cohérente avec les recommandations françaises (HAS / collèges).
+8. Langue : français médical universitaire impeccable. Si certaines informations manquent dans le document source pour une station, formule-les de manière cliniquement rigoureuse et cohérente avec les recommandations françaises (HAS / collèges).`;
 
-RÉFÉRENTIEL OFFICIEL DES 356 SDD R2C (numéro:intitulé) :
-${buildCompactSddReferenceIndex()}
-
-FORMAT DE SORTIE JSON STRICT (renvoie UNIQUEMENT un objet JSON valide, sans texte ni balise markdown autour) :
+const SYSTEM_PROMPT_ECOS_R2C_SCHEMA = `FORMAT DE SORTIE JSON STRICT (renvoie UNIQUEMENT un objet JSON valide, sans texte ni balise markdown autour) :
 {
   "ecos_cases": [
     {
@@ -101,6 +104,18 @@ FORMAT DE SORTIE JSON STRICT (renvoie UNIQUEMENT un objet JSON valide, sans text
   ]
 }`;
 
+const SYSTEM_PROMPT_ECOS_R2C = `${SYSTEM_PROMPT_ECOS_R2C_HEADER}
+
+RÉFÉRENTIEL OFFICIEL DES 356 SDD R2C (numéro:intitulé) :
+${buildCompactSddReferenceIndex()}
+
+${SYSTEM_PROMPT_ECOS_R2C_SCHEMA}`;
+
+/** Version allégée pour Groq afin de rester largement sous le plafond gratuit de 8 000 tokens/min */
+const SYSTEM_PROMPT_ECOS_R2C_COMPACT = `${SYSTEM_PROMPT_ECOS_R2C_HEADER}
+
+${SYSTEM_PROMPT_ECOS_R2C_SCHEMA}`;
+
 function extractJsonPayload(rawText: string): unknown {
   const cleaned = rawText
     .trim()
@@ -123,123 +138,9 @@ function extractJsonPayload(rawText: string): unknown {
       return JSON.parse(cleaned.slice(arrStart, arrEnd + 1));
     }
     throw new Error(
-      "La réponse de Google Gemini n'est pas un JSON valide. Réessayez l'analyse."
+      "La réponse de l'IA n'est pas un JSON valide. Réessayez l'analyse."
     );
   }
-}
-
-function isInvalidApiKeyError(status: number, message: string): boolean {
-  const lower = message.toLowerCase();
-  if (
-    lower.includes("api key not valid") ||
-    lower.includes("api_key_invalid") ||
-    lower.includes("invalid api key")
-  ) {
-    return true;
-  }
-  return status === 401;
-}
-
-function isModelUnavailableError(status: number, message: string): boolean {
-  if (isInvalidApiKeyError(status, message)) return false;
-  const lower = message.toLowerCase();
-  if (status === 404 || status === 503) return true;
-  return (
-    lower.includes("no longer available") ||
-    lower.includes("not found") ||
-    lower.includes("not supported") ||
-    lower.includes("deprecated") ||
-    lower.includes("unavailable") ||
-    lower.includes("overloaded") ||
-    lower.includes("does not exist") ||
-    (lower.includes("models/") && (status === 400 || status === 403))
-  );
-}
-
-async function requestGeminiWithModel(params: {
-  model: string;
-  apiKey: string;
-  sourceFilename: string | null;
-  truncatedText: string;
-}): Promise<
-  | { ok: true; rawText: string; modelUsed: string }
-  | { ok: false; status: number; message: string; retryableFallback: boolean }
-> {
-  const endpoint = buildGeminiModelUrl(
-    "generateContent",
-    params.apiKey,
-    params.model
-  );
-
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      system_instruction: {
-        parts: [{ text: SYSTEM_PROMPT_ECOS_R2C }],
-      },
-      contents: [
-        {
-          role: "user",
-          parts: [
-            {
-              text: `Voici l'intégralité du texte extrait localement du document "${
-                params.sourceFilename ?? "Saisie manuelle"
-              }". Identifie TOUTES les stations / cas ECOS présents et renvoie-les dans le tableau JSON \`ecos_cases\` :\n\n${params.truncatedText}`,
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.2,
-        maxOutputTokens: 32768,
-        responseMimeType: "application/json",
-      },
-    }),
-  });
-
-  const payload = (await response.json().catch(() => ({}))) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-      finishReason?: string;
-    }>;
-    error?: { message?: string; status?: string };
-  };
-
-  if (!response.ok) {
-    const rawErrorMessage =
-      payload.error?.message ||
-      `Erreur API Google Gemini (HTTP ${response.status}).`;
-
-    return {
-      ok: false,
-      status: response.status,
-      message: rawErrorMessage,
-      retryableFallback: isModelUnavailableError(
-        response.status,
-        rawErrorMessage
-      ),
-    };
-  }
-
-  const rawText =
-    payload.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? "")
-      .join("") ?? "";
-
-  if (!rawText.trim()) {
-    return {
-      ok: false,
-      status: 500,
-      message:
-        "Google Gemini a renvoyé une réponse vide. Vérifiez le document ou réessayez.",
-      retryableFallback: false,
-    };
-  }
-
-  return { ok: true, rawText, modelUsed: params.model };
 }
 
 function normalizeRawEcosCase(
@@ -407,19 +308,21 @@ function normalizeRawEcosCase(
   };
 }
 
-export async function analyzeEcosWithGemini(params: {
+export interface AnalyzeEcosResult {
+  drafts: StructuredEcosDraft[];
+  aiMeta: AiExecutionMeta;
+}
+
+export async function analyzeEcosWithAi(params: {
   extractedText: string;
   sourceFilename: string | null;
-  apiKey: string;
+  provider?: AiProvider;
+  groqApiKey?: string;
+  geminiApiKey?: string;
+  /** Alias rétrocompatible pour geminiApiKey */
+  apiKey?: string;
   model?: GeminiModelId;
-}): Promise<StructuredEcosDraft[]> {
-  const apiKey = params.apiKey.trim();
-  if (!apiKey) {
-    throw new Error(
-      "Clé API Google Gemini manquante. Saisissez-la ci-dessous ou dans l'onglet Paramètres."
-    );
-  }
-
+}): Promise<AnalyzeEcosResult> {
   const trimmedText = params.extractedText.trim();
   if (trimmedText.length < 30) {
     throw new Error(
@@ -427,67 +330,32 @@ export async function analyzeEcosWithGemini(params: {
     );
   }
 
-  const truncatedText =
+  const truncatedForGemini =
     trimmedText.length > MAX_INPUT_CHARS
       ? `${trimmedText.slice(0, MAX_INPUT_CHARS)}\n\n[... contenu tronqué à ${MAX_INPUT_CHARS} caractères pour optimiser l'analyse ...]`
       : trimmedText;
 
-  // Modèle principal centralisé : gemini-3.5-flash-lite, avec secours automatique sur gemini-1.5-flash
-  const modelChain: string[] = [ECOS_GEMINI_PRIMARY_MODEL];
-  if (params.model && !modelChain.includes(params.model)) {
-    modelChain.push(params.model);
-  }
-  for (const fallback of ECOS_GEMINI_FALLBACK_MODELS) {
-    if (!modelChain.includes(fallback)) {
-      modelChain.push(fallback);
-    }
-  }
+  const userPrompt = `Voici l'intégralité du texte extrait localement du document "${
+    params.sourceFilename ?? "Saisie manuelle"
+  }". Identifie TOUTES les stations / cas ECOS présents et renvoie-les dans le tableau JSON \`ecos_cases\` :\n\n${truncatedForGemini}`;
 
-  let rawText = "";
-  let lastErrorMessage = "";
-  let lastErrorStatus = 0;
+  const aiResult = await callUnifiedAi({
+    provider: params.provider ?? "groq",
+    groqApiKey: params.groqApiKey,
+    geminiApiKey: params.geminiApiKey ?? params.apiKey,
+    geminiModel: params.model ?? ECOS_GEMINI_PRIMARY_MODEL,
+    systemPrompt: SYSTEM_PROMPT_ECOS_R2C,
+    groqSystemPrompt: SYSTEM_PROMPT_ECOS_R2C_COMPACT,
+    userPrompt,
+    groqMaxUserChars: GROQ_DEFAULT_MAX_USER_CHARS,
+    preferGeminiForLongInput: true,
+    longInputThresholdChars: LONG_DOCUMENT_CHAR_THRESHOLD,
+    jsonMode: true,
+    temperature: 0.2,
+    maxTokens: 32768,
+  });
 
-  for (let i = 0; i < modelChain.length; i++) {
-    const candidateModel = modelChain[i];
-    const result = await requestGeminiWithModel({
-      model: candidateModel,
-      apiKey,
-      sourceFilename: params.sourceFilename,
-      truncatedText,
-    });
-
-    if (result.ok) {
-      rawText = result.rawText;
-      break;
-    }
-
-    lastErrorMessage = result.message;
-    lastErrorStatus = result.status;
-
-    const hasNextFallback = i < modelChain.length - 1;
-    if (!result.retryableFallback || !hasNextFallback) {
-      if (isInvalidApiKeyError(result.status, result.message)) {
-        throw new Error(
-          "Clé API Google Gemini invalide ou refusée. Vérifiez votre clé dans Google AI Studio ou dans Paramètres."
-        );
-      }
-      if (result.status === 429) {
-        throw new Error(
-          "Quota temporairement atteint sur l'API Gemini. Patientez quelques secondes avant de relancer."
-        );
-      }
-      throw new Error(result.message);
-    }
-  }
-
-  if (!rawText.trim()) {
-    throw new Error(
-      lastErrorMessage ||
-        `Aucun modèle Gemini disponible (HTTP ${lastErrorStatus || 503}).`
-    );
-  }
-
-  const decoded = extractJsonPayload(rawText);
+  const decoded = extractJsonPayload(aiResult.text);
 
   let rawCaseList: Record<string, unknown>[] = [];
   if (Array.isArray(decoded)) {
@@ -518,9 +386,30 @@ export async function analyzeEcosWithGemini(params: {
     );
   }
 
-  return rawCaseList.map((rawItem, idx) =>
-    normalizeRawEcosCase(rawItem, idx, params.sourceFilename)
-  );
+  return {
+    drafts: rawCaseList.map((rawItem, idx) =>
+      normalizeRawEcosCase(rawItem, idx, params.sourceFilename)
+    ),
+    aiMeta: {
+      provider: aiResult.provider,
+      providerLabel: aiResult.providerLabel,
+      modelUsed: aiResult.modelUsed,
+      failoverFrom: aiResult.failoverFrom,
+      truncatedForGroq: aiResult.truncatedForGroq,
+    },
+  };
+}
+
+export async function analyzeEcosWithGemini(params: {
+  extractedText: string;
+  sourceFilename: string | null;
+  apiKey: string;
+  groqApiKey?: string;
+  provider?: AiProvider;
+  model?: GeminiModelId;
+}): Promise<StructuredEcosDraft[]> {
+  const { drafts } = await analyzeEcosWithAi(params);
+  return drafts;
 }
 
 export function createDemoMultiEcosDrafts(): StructuredEcosDraft[] {

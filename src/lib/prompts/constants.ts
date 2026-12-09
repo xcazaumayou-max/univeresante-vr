@@ -4,11 +4,12 @@ import {
   type PromptLibraryCategory,
   type PromptLibraryItem,
 } from "@/types/database";
+import { GEMINI_MODEL } from "@/lib/gemini/config";
 import {
-  buildGeminiModelUrl,
-  GEMINI_FALLBACK_MODELS,
-  GEMINI_MODEL,
-} from "@/lib/gemini/config";
+  callUnifiedAi,
+  type AiExecutionMeta,
+  type AiProvider,
+} from "@/lib/ai/provider";
 
 export interface PromptCategoryStyleMeta {
   badgeClass: string;
@@ -182,93 +183,41 @@ export function getVariablePlaceholder(variable: string): string {
   return `Saisir une valeur pour ${variable}…`;
 }
 
-export async function runGeminiPromptTest(params: {
+export async function runAiPromptTest(params: {
   prompt: string;
-  apiKey: string;
-}): Promise<{ text: string; modelUsed: string }> {
-  const apiKey = params.apiKey.trim();
-  if (!apiKey) {
-    throw new Error(
-      "Clé API Google Gemini non configurée. Renseignez-la dans l'onglet Paramètres."
-    );
-  }
+  provider?: AiProvider;
+  groqApiKey?: string;
+  geminiApiKey?: string;
+  geminiModel?: string;
+  /** Alias rétrocompatible pour geminiApiKey */
+  apiKey?: string;
+}): Promise<{ text: string; modelUsed: string; aiMeta: AiExecutionMeta }> {
+  const res = await callUnifiedAi({
+    provider: params.provider ?? "groq",
+    groqApiKey: params.groqApiKey,
+    geminiApiKey: params.geminiApiKey ?? params.apiKey,
+    geminiModel: params.geminiModel ?? GEMINI_MODEL,
+    userPrompt: params.prompt,
+    groqMaxUserChars: 12_000,
+    jsonMode: false,
+    temperature: 0.4,
+    maxTokens: 4096,
+  });
 
-  const models = [GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS].filter(
-    (m, i, arr) => arr.indexOf(m) === i
-  );
-
-  let lastError = "Erreur lors de l'appel à l'API Google Gemini.";
-
-  for (let i = 0; i < models.length; i++) {
-    const model = models[i];
-    const endpoint = buildGeminiModelUrl("generateContent", apiKey, model);
-
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: params.prompt }] }],
-        generationConfig: { temperature: 0.4 },
-      }),
-    });
-
-    const payload = (await response.json().catch(() => ({}))) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-      error?: { message?: string };
-    };
-
-    if (response.ok) {
-      const text =
-        payload.candidates?.[0]?.content?.parts
-          ?.map((p) => p.text ?? "")
-          .join("")
-          .trim() ?? "";
-
-      if (!text) {
-        throw new Error("Gemini a renvoyé une réponse vide.");
-      }
-      return { text, modelUsed: model };
-    }
-
-    const msg =
-      payload.error?.message || `Erreur API Gemini (HTTP ${response.status}).`;
-    lastError = msg;
-
-    const lower = msg.toLowerCase();
-    const isInvalidKey =
-      response.status === 401 ||
-      lower.includes("api key not valid") ||
-      lower.includes("api_key_invalid");
-
-    if (isInvalidKey) {
-      throw new Error(
-        "Clé API Google Gemini invalide. Vérifiez votre clé dans Paramètres."
-      );
-    }
-
-    if (response.status === 429) {
-      throw new Error(
-        "Quota temporairement atteint sur Google AI Studio. Réessayez dans quelques instants."
-      );
-    }
-
-    const canFallback =
-      i < models.length - 1 &&
-      (response.status === 404 ||
-        response.status === 503 ||
-        lower.includes("no longer available") ||
-        lower.includes("not found") ||
-        lower.includes("deprecated"));
-
-    if (!canFallback) {
-      throw new Error(msg);
-    }
-  }
-
-  throw new Error(lastError);
+  return {
+    text: res.text,
+    modelUsed: res.modelUsed,
+    aiMeta: {
+      provider: res.provider,
+      providerLabel: res.providerLabel,
+      modelUsed: res.modelUsed,
+      failoverFrom: res.failoverFrom,
+      truncatedForGroq: res.truncatedForGroq,
+    },
+  };
 }
+
+export const runGeminiPromptTest = runAiPromptTest;
 
 export type StarterPromptSeed = Omit<
   PromptLibraryItem,

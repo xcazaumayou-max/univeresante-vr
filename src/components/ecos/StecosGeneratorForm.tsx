@@ -183,8 +183,9 @@ export function StecosGeneratorForm({
           <div className="flex items-start gap-2.5">
             <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
             <span>
-              Configurez votre clé API Google Gemini gratuite dans{" "}
-              <strong>Paramètres</strong> pour générer une station ECOS.
+              Configurez une clé API gratuite <strong>Groq</strong> ou{" "}
+              <strong>Google Gemini</strong> dans <strong>Paramètres</strong>{" "}
+              pour générer une station ECOS.
             </span>
           </div>
           <Link

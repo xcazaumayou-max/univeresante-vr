@@ -9,6 +9,10 @@ import {
   ClipboardCheck,
 } from "lucide-react";
 import type { DocumentExtractionResult } from "@/lib/ecos/document-extractor";
+import {
+  formatAiModelBadge,
+  type AiExecutionMeta,
+} from "@/lib/ai/provider";
 import { cn } from "@/lib/utils";
 
 export type AnalysisStage = "idle" | "extracting" | "analyzing" | "ready";
@@ -17,6 +21,7 @@ interface AnalysisStepperProps {
   stage: AnalysisStage;
   extractionInfo: DocumentExtractionResult | null;
   modelName: string;
+  aiMeta?: AiExecutionMeta | null;
   detectedCount?: number;
 }
 
@@ -31,8 +36,8 @@ const STEPS = [
   {
     id: "analyzing",
     stepNumber: 2,
-    label: "Analyse clinique & docimologique par Gemini...",
-    doneLabel: "Analyse IA Gemini terminée",
+    label: "Analyse clinique & docimologique par IA...",
+    doneLabel: "Analyse IA terminée",
     icon: Sparkles,
   },
   {
@@ -55,6 +60,7 @@ export function AnalysisStepper({
   stage,
   extractionInfo,
   modelName,
+  aiMeta,
   detectedCount = 0,
 }: AnalysisStepperProps) {
   if (stage === "idle") return null;
@@ -75,11 +81,22 @@ export function AnalysisStepper({
           )}
           {stage === "extracting" && "Lecture locale du document..."}
           {stage === "analyzing" &&
-            `Analyse clinique & docimologique par Gemini (${modelName})...`}
-          {stage === "ready" &&
-            (detectedCount > 1
-              ? `${detectedCount} fiches ECOS prêtes !`
-              : "Fiche ECOS prête !")}
+            `Analyse clinique & docimologique par IA (${modelName})...`}
+          {stage === "ready" && (
+            <>
+              <span>
+                {detectedCount > 1
+                  ? `${detectedCount} fiches ECOS prêtes !`
+                  : "Fiche ECOS prête !"}
+              </span>
+              {aiMeta && (
+                <span className="rounded-md bg-[#F1F5F9] px-2 py-0.5 font-mono text-[10px] font-medium text-[#475569] ring-1 ring-[#E2E8F0]">
+                  {formatAiModelBadge(aiMeta)}
+                  {aiMeta.truncatedForGroq ? " · extrait tronqué" : ""}
+                </span>
+              )}
+            </>
+          )}
         </span>
 
         {extractionInfo && (

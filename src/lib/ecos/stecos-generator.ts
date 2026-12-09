@@ -8,7 +8,12 @@ import {
 import { OFFICIAL_R2C_SDD_CATALOG } from "@/lib/vr-production/sdd-data-356";
 import { formatSddCode } from "@/lib/vr-production/constants";
 import type { EcosCriterionItem } from "@/lib/ecos/types";
-import { buildGeminiModelUrl, GEMINI_MODEL } from "@/lib/gemini/config";
+import { GEMINI_MODEL } from "@/lib/gemini/config";
+import {
+  callUnifiedAi,
+  type AiExecutionMeta,
+  type AiProvider,
+} from "@/lib/ai/provider";
 
 export const STECOS_GEMINI_MODEL = GEMINI_MODEL;
 
@@ -47,6 +52,7 @@ export interface StecosGlobalPerformanceLevel {
 
 export interface StecosStation {
   savedCaseId?: string;
+  aiMeta?: AiExecutionMeta;
   informations_et_liens: {
     titre_station: string;
     sdd_numero: number;
@@ -96,7 +102,12 @@ export interface StecosStation {
 }
 
 export interface StecosGenerationParams {
-  apiKey: string;
+  provider?: AiProvider;
+  groqApiKey?: string;
+  geminiApiKey?: string;
+  geminiModel?: string;
+  /** Alias rétrocompatible pour geminiApiKey */
+  apiKey?: string;
   sddNumber: number;
   primaryCompetence: EcosCompetence;
   secondaryCompetence: EcosCompetence | null;
@@ -278,7 +289,7 @@ function extractJsonObject(rawText: string): Record<string, unknown> {
       >;
     }
     throw new Error(
-      "La réponse de Google Gemini n'est pas un JSON structuré valide. Veuillez relancer la génération."
+      "La réponse de l'IA n'est pas un JSON structuré valide. Veuillez relancer la génération."
     );
   }
 }
@@ -322,13 +333,6 @@ function buildReferenceExamplesBlock(referenceCases: EcosCase[]): string {
 export async function generateStecosStationWithGemini(
   params: StecosGenerationParams
 ): Promise<StecosStation> {
-  const apiKey = params.apiKey.trim();
-  if (!apiKey) {
-    throw new Error(
-      "Aucune clé API Google Gemini n'est configurée. Rendez-vous dans l'onglet Paramètres pour enregistrer votre clé gratuite."
-    );
-  }
-
   const officialSdd = OFFICIAL_R2C_SDD_CATALOG.find(
     (s) => s.sdd_number === params.sddNumber
   );
@@ -360,70 +364,20 @@ export async function generateStecosStationWithGemini(
     params.referenceCases ?? []
   );
 
-  const endpoint = buildGeminiModelUrl(
-    "generateContent",
-    apiKey,
-    STECOS_GEMINI_MODEL
-  );
-
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: HIDDEN_STECOS_SYSTEM_PROMPT }],
-      },
-      contents: [
-        {
-          role: "user",
-          parts: [{ text: `${userPromptLines}${referenceBlock}` }],
-        },
-      ],
-      generationConfig: {
-        temperature: 0.45,
-        maxOutputTokens: 16384,
-        responseMimeType: "application/json",
-      },
-    }),
+  const aiResult = await callUnifiedAi({
+    provider: params.provider ?? "groq",
+    groqApiKey: params.groqApiKey,
+    geminiApiKey: params.geminiApiKey ?? params.apiKey,
+    geminiModel: params.geminiModel ?? STECOS_GEMINI_MODEL,
+    systemPrompt: HIDDEN_STECOS_SYSTEM_PROMPT,
+    userPrompt: `${userPromptLines}${referenceBlock}`,
+    groqMaxUserChars: 10_000,
+    jsonMode: true,
+    temperature: 0.45,
+    maxTokens: 16384,
   });
 
-  if (!response.ok) {
-    const errPayload = (await response.json().catch(() => null)) as {
-      error?: { message?: string };
-    } | null;
-    const rawMsg = errPayload?.error?.message || `Erreur HTTP ${response.status}`;
-    const lower = rawMsg.toLowerCase();
-    if (
-      response.status === 401 ||
-      lower.includes("api key not valid") ||
-      lower.includes("api_key_invalid")
-    ) {
-      throw new Error(
-        "Clé API Google Gemini invalide ou expirée. Vérifiez-la dans l'onglet Paramètres."
-      );
-    }
-    throw new Error(`Erreur Google Gemini (${STECOS_GEMINI_MODEL}) : ${rawMsg}`);
-  }
-
-  const data = (await response.json()) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-  };
-
-  const text =
-    data.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? "")
-      .join("")
-      .trim() ?? "";
-
-  if (!text) {
-    throw new Error(
-      "Google Gemini a renvoyé une réponse vide. Réessayez la génération."
-    );
-  }
-
-  const parsed = extractJsonObject(text);
+  const parsed = extractJsonObject(aiResult.text);
 
   const infoRaw = (parsed.informations_et_liens ?? {}) as Record<
     string,
@@ -579,6 +533,13 @@ export async function generateStecosStationWithGemini(
       aptitudes_cliniques: aptitudesCliniques,
       communication_attitudes: communicationAttitudes,
       performance_globale: performanceGlobale,
+    },
+    aiMeta: {
+      provider: aiResult.provider,
+      providerLabel: aiResult.providerLabel,
+      modelUsed: aiResult.modelUsed,
+      failoverFrom: aiResult.failoverFrom,
+      truncatedForGroq: aiResult.truncatedForGroq,
     },
   };
 }
