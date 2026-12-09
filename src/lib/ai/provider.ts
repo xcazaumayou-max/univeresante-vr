@@ -1,6 +1,5 @@
 import {
   buildGeminiModelUrl,
-  GEMINI_FALLBACK_MODELS,
   GEMINI_MODEL,
 } from "@/lib/gemini/config";
 
@@ -26,13 +25,13 @@ export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
  * Seuil à partir duquel un document extrait est considéré comme « très long »
  * pour prioriser Google Gemini s'il est configuré (Groq gratuit ≈ 8 000 TPM).
  */
-export const LONG_DOCUMENT_CHAR_THRESHOLD = 14_000;
+export const LONG_DOCUMENT_CHAR_THRESHOLD = 18_000;
 
 /**
  * Limite de troncature propre du contenu utilisateur lorsque l'appel passe sur Groq
- * afin d'éviter les erreurs HTTP 429 (quota 8 000 tokens/minute sur le palier gratuit).
+ * (~18 000 caractères maximum) afin de prévenir les erreurs HTTP 429 sur le palier gratuit.
  */
-export const GROQ_DEFAULT_MAX_USER_CHARS = 12_000;
+export const GROQ_DEFAULT_MAX_USER_CHARS = 18_000;
 
 export interface AiExecutionMeta {
   provider: AiProvider;
@@ -405,7 +404,6 @@ async function callGeminiSingleModel(params: {
 
 async function callGeminiChain(params: {
   apiKey: string;
-  preferredModel?: string;
   systemPrompt?: string;
   userPrompt: string;
   jsonMode: boolean;
@@ -415,44 +413,16 @@ async function callGeminiChain(params: {
   | { ok: true; text: string; modelUsed: string }
   | { ok: false; error: ProviderAttemptError }
 > {
-  const chain: string[] = [];
-  if (params.preferredModel) chain.push(params.preferredModel);
-  for (const m of [GEMINI_MODEL, ...GEMINI_FALLBACK_MODELS]) {
-    if (!chain.includes(m)) chain.push(m);
-  }
-
-  let lastError: ProviderAttemptError = classifyProviderError(
-    503,
-    "Aucun modèle Google Gemini disponible."
-  );
-
-  for (let i = 0; i < chain.length; i++) {
-    const model = chain[i];
-    const res = await callGeminiSingleModel({
-      apiKey: params.apiKey,
-      model,
-      systemPrompt: params.systemPrompt,
-      userPrompt: params.userPrompt,
-      jsonMode: params.jsonMode,
-      temperature: params.temperature,
-      maxTokens: params.maxTokens,
-    });
-
-    if (res.ok) return res;
-
-    lastError = res.error;
-    if (res.error.isInvalidKey) {
-      return { ok: false, error: res.error };
-    }
-
-    const hasNext = i < chain.length - 1;
-    // Sur surcharge 503 / high demand / modèle indisponible, tente le modèle de secours
-    if (!hasNext || (!res.error.isModelUnavailable && !res.error.isOverloadOrQuota)) {
-      return { ok: false, error: res.error };
-    }
-  }
-
-  return { ok: false, error: lastError };
+  // Utilise systématiquement le modèle centralisé gemini-3.5-flash-lite
+  return callGeminiSingleModel({
+    apiKey: params.apiKey,
+    model: GEMINI_MODEL,
+    systemPrompt: params.systemPrompt,
+    userPrompt: params.userPrompt,
+    jsonMode: params.jsonMode,
+    temperature: params.temperature,
+    maxTokens: params.maxTokens,
+  });
 }
 
 function formatReadableError(
@@ -537,7 +507,6 @@ export async function callUnifiedAi(
     }
     return callGeminiChain({
       apiKey: geminiKey,
-      preferredModel: params.geminiModel ?? GEMINI_MODEL,
       systemPrompt: params.systemPrompt,
       userPrompt: params.userPrompt,
       jsonMode,

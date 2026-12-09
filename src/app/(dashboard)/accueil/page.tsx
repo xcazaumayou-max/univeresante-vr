@@ -65,7 +65,7 @@ const COCKPIT_ORBS: CockpitOrbConfig[] = [
   {
     id: "prompts",
     title: "Promptothèque IA",
-    subtitle: "Modèles ECOS · Test Gemini",
+    subtitle: "Modèles ECOS · Test IA",
     href: "/prompts",
     positionClass: "lg:left-[6%] xl:left-[10%] lg:bottom-[10%]",
     accentHue: "bordeaux",

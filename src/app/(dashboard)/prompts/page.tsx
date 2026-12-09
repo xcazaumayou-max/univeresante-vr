@@ -26,6 +26,8 @@ import {
   STARTER_MEDICAL_PROMPTS,
 } from "@/lib/prompts/constants";
 import { ECOS_GEMINI_PRIMARY_MODEL } from "@/lib/ecos/gemini-analyzer";
+import { GROQ_PRIMARY_MODEL } from "@/lib/ai/provider";
+import { useGeminiSettings } from "@/lib/gemini/settings";
 import { PromptCard } from "@/components/prompts/PromptCard";
 import {
   PromptFormModal,
@@ -49,6 +51,11 @@ function buildLocalStarterPrompts(): PromptLibraryItem[] {
 export default function PromptsPage() {
   const { user, profile, isAdmin, supabaseConfigured, isPreviewMode } =
     useAuth();
+  const { effectiveProvider, settings: aiSettings } = useGeminiSettings();
+  const activeAiBadge =
+    effectiveProvider === "groq"
+      ? `Groq · ${GROQ_PRIMARY_MODEL}`
+      : `Google Gemini · ${aiSettings.model ?? ECOS_GEMINI_PRIMARY_MODEL}`;
 
   const [dbPrompts, setDbPrompts] = useState<PromptLibraryItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -431,7 +438,7 @@ export default function PromptsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#00A3E0]/25 bg-[#EEF9FE] px-3 py-0.5 text-[11px] font-semibold text-[#0369A1]">
               <Sparkles className="h-3.5 w-3.5 text-[#00A3E0]" />
-              Promptothèque IA · {ECOS_GEMINI_PRIMARY_MODEL}
+              Promptothèque IA · {activeAiBadge}
             </span>
           </div>
           <h2 className="mt-2 font-display text-xl sm:text-2xl font-bold tracking-tight text-[#0B1E36]">
@@ -442,7 +449,8 @@ export default function PromptsPage() {
             <code className="rounded bg-[#FDF2F6] px-1.5 py-0.5 font-mono text-[11px] text-[#8B0E3E]">
               [SDD: 4 - Douleur abdominale]
             </code>{" "}
-            et testez vos prompts directement avec Google Gemini.
+            et testez vos prompts directement via Groq ou Google Gemini (bascule
+            automatique).
           </p>
         </div>
 

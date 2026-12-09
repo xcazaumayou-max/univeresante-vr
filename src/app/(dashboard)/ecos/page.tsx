@@ -1140,7 +1140,7 @@ export default function EcosPage() {
       )}
 
       {/* =====================================================================
-          SOUS-ONGLET 2 : GÉNÉRER UNE STATION IA (STECOS / Gemini 2.5 Flash)
+          SOUS-ONGLET 2 : GÉNÉRER UNE STATION IA (STECOS / Groq & Gemini 3.5 Flash-Lite)
       ===================================================================== */}
       {isAdmin && workspaceTab === "generate" && (
         <div className="space-y-6">

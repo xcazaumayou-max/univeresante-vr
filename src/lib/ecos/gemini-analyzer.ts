@@ -12,10 +12,7 @@ import {
   MEDICAL_SPECIALTIES,
 } from "@/lib/vr-production/constants";
 import type { GeminiModelId } from "@/lib/gemini/settings";
-import {
-  GEMINI_FALLBACK_MODELS,
-  GEMINI_MODEL,
-} from "@/lib/gemini/config";
+import { GEMINI_MODEL } from "@/lib/gemini/config";
 import {
   callUnifiedAi,
   GROQ_DEFAULT_MAX_USER_CHARS,
@@ -28,7 +25,6 @@ import type { EcosCriterionItem, StructuredEcosDraft } from "@/lib/ecos/types";
 const MAX_INPUT_CHARS = 120_000;
 
 export const ECOS_GEMINI_PRIMARY_MODEL = GEMINI_MODEL;
-export const ECOS_GEMINI_FALLBACK_MODELS = GEMINI_FALLBACK_MODELS;
 
 /**
  * Construit un extrait compact de l'index des 356 SDD pour ancrer Gemini
@@ -343,7 +339,7 @@ export async function analyzeEcosWithAi(params: {
     provider: params.provider ?? "groq",
     groqApiKey: params.groqApiKey,
     geminiApiKey: params.geminiApiKey ?? params.apiKey,
-    geminiModel: params.model ?? ECOS_GEMINI_PRIMARY_MODEL,
+    geminiModel: ECOS_GEMINI_PRIMARY_MODEL,
     systemPrompt: SYSTEM_PROMPT_ECOS_R2C,
     groqSystemPrompt: SYSTEM_PROMPT_ECOS_R2C_COMPACT,
     userPrompt,

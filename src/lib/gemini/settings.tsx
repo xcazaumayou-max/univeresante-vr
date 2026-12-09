@@ -23,14 +23,7 @@ export const GEMINI_MODELS = [
     label: "Gemini 3.5 Flash-Lite",
     badge: "Recommandé",
     description:
-      "Modèle rapide et gratuit Google AI Studio, idéal en complément de Groq notamment pour les très longs PDF.",
-  },
-  {
-    id: "gemini-1.5-flash",
-    label: "Gemini 1.5 Flash",
-    badge: "Compatibilité",
-    description:
-      "Modèle de repli compatible pour l'extraction et le test de prompts.",
+      "Modèle unique Google AI Studio utilisé pour l'analyse d'annales ECOS, le générateur STECOS et la Promptothèque, idéal en complément de Groq pour les très longs PDF.",
   },
 ] as const;
 

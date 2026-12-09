@@ -4,10 +4,7 @@
  */
 export const GEMINI_MODEL = "gemini-3.5-flash-lite" as const;
 
-export const GEMINI_FALLBACK_MODELS = [
-  GEMINI_MODEL,
-  "gemini-1.5-flash",
-] as const;
+export const GEMINI_FALLBACK_MODELS = [GEMINI_MODEL] as const;
 
 export const GEMINI_API_BASE_URL =
   "https://generativelanguage.googleapis.com/v1beta";
