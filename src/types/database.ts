@@ -60,10 +60,8 @@ export type EcosCaseStatus = "brouillon" | "analyse_ia" | "valide" | "archive";
 export type PromptCategory =
   | "analyse_ecos"
   | "scenarisation_vr"
-  | "grille_evaluation"
   | "patient_virtuel"
   | "debriefing"
-  | "cas_clinique"
   | "autre";
 
 export type ClinicalExamType =
@@ -390,9 +388,7 @@ export interface ClinicalMediaItem {
 }
 
 export const PROMPT_LIBRARY_CATEGORIES = [
-  "Génération de cas ECOS",
   "Simulation Patient / Script d'acteur",
-  "Grille critériée d'évaluation",
   "Scénario immersif & Dialogues VR",
 ] as const;
 
@@ -404,9 +400,34 @@ export type PromptLibraryCategory =
   | NativePromptLibraryCategory
   | (string & {});
 
+/**
+ * Détecte les deux anciennes catégories retirées de la Promptothèque
+ * (« Génération de cas ECOS / d'ECOS » et « Grille critériée d'évaluation »)
+ * quelles que soient la casse, les accents ou les apostrophes.
+ */
+export function isRemovedPromptCategory(raw?: string | null): boolean {
+  if (!raw) return false;
+  const normalized = raw
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[’']/g, "'")
+    .replace(/\s+/g, " ");
+
+  return (
+    normalized === "generation de cas ecos" ||
+    normalized === "generation de cas d'ecos" ||
+    normalized === "grille criteriee d'evaluation" ||
+    normalized === "grille d'evaluation" ||
+    normalized === "grille_evaluation" ||
+    normalized === "cas_clinique"
+  );
+}
+
 export function normalizePromptCategory(raw?: string | null): PromptLibraryCategory {
   const trimmed = raw?.trim();
-  if (!trimmed) return "Génération de cas ECOS";
+  if (!trimmed) return "Simulation Patient / Script d'acteur";
 
   const lower = trimmed.toLowerCase();
   if (lower === "patient standardisé / script d'acteur") {

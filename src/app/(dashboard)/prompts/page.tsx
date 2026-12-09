@@ -15,6 +15,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/auth/AuthProvider";
 import {
   ECOS_COMPETENCES,
+  isRemovedPromptCategory,
   normalizePromptCategory,
   PROMPT_LIBRARY_CATEGORIES,
   type EcosCompetence,
@@ -168,18 +169,22 @@ export default function PromptsPage() {
     };
   }, [fetchPrompts, isPreviewMode, supabaseConfigured]);
 
-  // Affiche les prompts enregistrés en base ; si la table est vide, affiche les prompts officiels prêts à tester !
+  // Affiche les prompts enregistrés en base (hors anciennes catégories retirées) ;
+  // si la table est vide, affiche les prompts officiels prêts à tester !
   const displayedPrompts = useMemo(() => {
-    if (dbPrompts.length > 0) return dbPrompts;
+    const activeDbPrompts = dbPrompts.filter(
+      (p) => !isRemovedPromptCategory(p.category)
+    );
+    if (activeDbPrompts.length > 0) return activeDbPrompts;
     return buildLocalStarterPrompts();
   }, [dbPrompts]);
 
-  // Agrégation dynamique : 4 catégories natives + toutes les catégories personnalisées présentes en base
+  // Agrégation dynamique : catégories natives + catégories personnalisées (hors catégories retirées)
   const allCategories = useMemo(() => {
     const customSet = new Map<string, string>();
     displayedPrompts.forEach((p) => {
       const cat = normalizePromptCategory(p.category);
-      if (!isNativePromptCategory(cat)) {
+      if (!isNativePromptCategory(cat) && !isRemovedPromptCategory(cat)) {
         const key = cat.toLowerCase();
         if (!customSet.has(key)) {
           customSet.set(key, cat);

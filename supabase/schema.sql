@@ -260,10 +260,8 @@ create table if not exists public.ai_prompts (
     check (category in (
       'analyse_ecos',
       'scenarisation_vr',
-      'grille_evaluation',
       'patient_virtuel',
       'debriefing',
-      'cas_clinique',
       'autre'
     )),
   prompt_template text not null,

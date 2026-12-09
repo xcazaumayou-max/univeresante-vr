@@ -22,24 +22,11 @@ export const PROMPT_CATEGORY_META: Record<
   NativePromptLibraryCategory,
   PromptCategoryStyleMeta
 > = {
-  "Génération de cas ECOS": {
-    badgeClass: "bg-[#EEF9FE] text-[#0369A1] ring-1 ring-[#00A3E0]/30",
-    shortLabel: "Cas ECOS",
-    description: "Conception complète de stations ECOS conformes R2C.",
-    isCustom: false,
-  },
   "Simulation Patient / Script d'acteur": {
     badgeClass: "bg-[#FDF2F6] text-[#8B0E3E] ring-1 ring-[#8B0E3E]/25",
     shortLabel: "Simulation Patient",
     description:
       "Briefs comédiens, répliques spontanées et posture émotionnelle.",
-    isCustom: false,
-  },
-  "Grille critériée d'évaluation": {
-    badgeClass: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200",
-    shortLabel: "Grille d'évaluation",
-    description:
-      "Critères observables binaires OUI/NON et barèmes sur 20 points.",
     isCustom: false,
   },
   "Scénario immersif & Dialogues VR": {
@@ -227,61 +214,12 @@ export type StarterPromptSeed = Omit<
 >;
 
 /**
- * 10 prompts modèles complets (2 à 3 par catégorie) prêts à l'emploi pour les enseignants
+ * 5 prompts modèles officiels prêts à l'emploi pour les enseignants
  * UVSQ / UFR Simone Veil – Santé et concepteurs VR UNIVEReSANTE.
  */
 export const STARTER_MEDICAL_PROMPTS: StarterPromptSeed[] = [
   // =========================================================================
-  // 1. Génération de cas ECOS (3 prompts)
-  // =========================================================================
-  {
-    title: "Créateur de station ECOS complète R2C",
-    description:
-      "Génère une station ECOS clé en main (consignes candidat, contexte, éléments cliniques et pièges) alignée sur une SDD officielle.",
-    category: "Génération de cas ECOS",
-    prompt_content:
-      "Agis comme un enseignant universitaire expert en docimologie médicale (réforme R2C). Conçois une station ECOS complète de [Durée: 8 minutes] portant sur la Situation de Départ [SDD: 4 - Douleur abdominale] en [Spécialité: Hépato-gastro-entérologie] pour un étudiant de niveau [Niveau: DFASM2]. Structure ta réponse en Markdown en 4 sections : ## 1. Consignes pour le candidat (contexte, mission précise, limites) ; ## 2. Données cliniques et paracliniques clés à délivrer sur demande ; ## 3. Pièges diagnostiques ou relationnels fréquents ; ## 4. Synthèse des recommandations HAS / Collège correspondantes.",
-    competence_tags: ["Stratégie diagnostique", "Entretien/Interrogatoire"],
-    variables: ["Durée", "SDD", "Spécialité", "Niveau"],
-    recommended_model: GEMINI_MODEL,
-    is_public: true,
-    is_official: true,
-    usage_count: 18,
-  },
-  {
-    title: "Station ECOS Urgence Vitale & Hiérarchisation ABCDE",
-    description:
-      "Conçoit une vignette d'urgence aiguë évaluant la reconnaissance des signes de gravité immédiate et la priorisation thérapeutique.",
-    category: "Génération de cas ECOS",
-    prompt_content:
-      "Agis comme un PUPH de médecine d'urgence. Rédige une station ECOS centrée sur la gestion d'une urgence vitale autour de [SDD: 161 - Douleur thoracique] en [Spécialité: Médecine d'urgence] pour le niveau [Niveau: DFASM3]. Inclus en Markdown : ## Contexte d'accueil (SAUV / Box d'urgences) ; ## Constantes vitales initiales et évolutives à T+4 min ; ## Actions immédiates attendues selon l'approche ABCDE ; ## Résultats paracliniques (ECG / gazométrie) à commenter par l'étudiant.",
-    competence_tags: [
-      "Urgence vitale",
-      "Synthèse de résultats d’examen paracliniques",
-    ],
-    variables: ["SDD", "Spécialité", "Niveau"],
-    recommended_model: GEMINI_MODEL,
-    is_public: true,
-    is_official: true,
-    usage_count: 14,
-  },
-  {
-    title: "Station ECOS Éducation thérapeutique & Prévention",
-    description:
-      "Structure une consultation de prévention, d'observance thérapeutique ou d'éducation du patient chronique (entretien motivationnel).",
-    category: "Génération de cas ECOS",
-    prompt_content:
-      "Élabore une station ECOS de [Durée: 8 minutes] axée sur l'éducation thérapeutique et la prévention pour la situation [SDD: 309 - Prévention des risques liés au tabac] en [Spécialité: Médecine générale], niveau [Niveau: DFASM2]. Présente en Markdown : ## Profil du patient et freins à l'adhésion ; ## Consignes candidat ; ## Objectifs pédagogiques de l'entretien motivationnel ; ## Messages clés validés et plan de suivi personnalisé.",
-    competence_tags: ["Education/prévention", "Entretien/Interrogatoire"],
-    variables: ["Durée", "SDD", "Spécialité", "Niveau"],
-    recommended_model: GEMINI_MODEL,
-    is_public: true,
-    is_official: true,
-    usage_count: 9,
-  },
-
-  // =========================================================================
-  // 2. Simulation Patient / Script d'acteur (3 prompts)
+  // 1. Simulation Patient / Script d'acteur (3 prompts)
   // =========================================================================
   {
     title: "Script détaillé de Patient Standardisé (Comédien)",
@@ -333,45 +271,7 @@ export const STARTER_MEDICAL_PROMPTS: StarterPromptSeed[] = [
   },
 
   // =========================================================================
-  // 3. Grille critériée d'évaluation (2 prompts)
-  // =========================================================================
-  {
-    title: "Grille critériée docimologique sur 20 points",
-    description:
-      "Construit une grille d'évaluation ECOS objective (critères binaires OUI/NON pondérés) en tableau Markdown sans ambiguïté pour l'examinateur.",
-    category: "Grille critériée d'évaluation",
-    prompt_content:
-      "Agis comme un expert en docimologie ECOS R2C. Élabore une grille critériée d'évaluation sur exactement 20 points pour une station portant sur [SDD: 4 - Douleur abdominale] en [Spécialité: Chirurgie digestive] (niveau : [Niveau: DFASM2]). Produis un tableau Markdown comportant 12 à 15 critères strictement observables (colonnes : N° | Compétence ECOS | Critère observable | Attendu précis | Barème) dont la somme fait exactement 20 points, suivi de 3 critères d'aptitude globale de communication (échelle de Likert 1 à 5).",
-    competence_tags: [
-      "Stratégie pertinente de la prise en charge",
-      "Examen clinique",
-    ],
-    variables: ["SDD", "Spécialité", "Niveau"],
-    recommended_model: GEMINI_MODEL,
-    is_public: true,
-    is_official: true,
-    usage_count: 22,
-  },
-  {
-    title: "Audit docimologique & Optimisation d'une grille ECOS",
-    description:
-      "Relit une station ou une compétence ciblée pour éliminer les critères subjectifs, équilibrer le barème et définir les critères éliminatoires.",
-    category: "Grille critériée d'évaluation",
-    prompt_content:
-      "En tant que membre du comité docimologique ECOS, propose une grille de notation dédiée à la compétence [Compétence: Synthèse de résultats d’examen paracliniques] appliquée à [SDD: 185 - Réalisation et interprétation d'un électrocardiogramme (ECG)] pour le niveau [Niveau: DFASM2]. Présente en Markdown : ## 1. Tableau de 10 critères binaires OUI/NON pondérés sur 20 points ; ## 2. 2 critères critiques de sécurité patient (erreurs graves à signaler au débriefing) ; ## 3. Conseils de calibrage inter-examinateurs.",
-    competence_tags: [
-      "Synthèse de résultats d’examen paracliniques",
-      "Iconographie",
-    ],
-    variables: ["Compétence", "SDD", "Niveau"],
-    recommended_model: GEMINI_MODEL,
-    is_public: true,
-    is_official: true,
-    usage_count: 11,
-  },
-
-  // =========================================================================
-  // 4. Scénario immersif & Dialogues VR (2 prompts)
+  // 2. Scénario immersif & Dialogues VR (2 prompts)
   // =========================================================================
   {
     title: "Storyboard & Arbre décisionnel immersif VR",

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   ECOS_COMPETENCES,
+  isRemovedPromptCategory,
   normalizePromptCategory,
   PROMPT_LIBRARY_CATEGORIES,
   type EcosCompetence,
@@ -76,7 +77,10 @@ export function PromptFormModal({
   const existingCustomCategories = useMemo(
     () =>
       availableCategories.filter(
-        (cat) => !isNativePromptCategory(cat) && cat.trim().length > 0
+        (cat) =>
+          !isNativePromptCategory(cat) &&
+          !isRemovedPromptCategory(cat) &&
+          cat.trim().length > 0
       ),
     [availableCategories]
   );
@@ -90,7 +94,11 @@ export function PromptFormModal({
     if (editingPrompt) {
       setTitle(editingPrompt.title);
       setDescription(editingPrompt.description);
-      setCategory(normalizePromptCategory(editingPrompt.category));
+      setCategory(
+        isRemovedPromptCategory(editingPrompt.category)
+          ? PROMPT_LIBRARY_CATEGORIES[0]
+          : normalizePromptCategory(editingPrompt.category)
+      );
       setPromptContent(editingPrompt.prompt_content);
       setCompetenceTags(
         (editingPrompt.competence_tags ?? []).filter((t): t is EcosCompetence =>
@@ -155,6 +163,12 @@ export function PromptFormModal({
       if (cleanedNew.length > 80) {
         setErrorMsg(
           "L'intitulé de la catégorie ne doit pas dépasser 80 caractères."
+        );
+        return;
+      }
+      if (isRemovedPromptCategory(cleanedNew)) {
+        setErrorMsg(
+          "Cette catégorie a été retirée de la Promptothèque. Veuillez choisir un autre intitulé."
         );
         return;
       }
