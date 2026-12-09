@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   BookOpen,
@@ -11,6 +11,7 @@ import {
   Cpu,
   Edit3,
   ExternalLink,
+  Eye,
   FileSearch,
   Glasses,
   GraduationCap,
@@ -43,6 +44,7 @@ import {
   VrPriorityBadge,
   VrStatusBadge,
 } from "@/components/vr-production/VrStatusBadge";
+import { EcosCaseViewerModal } from "@/components/vr-production/EcosCaseViewerModal";
 import { cn } from "@/lib/utils";
 
 interface SddDetailDrawerProps {
@@ -86,14 +88,23 @@ export function SddDetailDrawer({
   onChangeStatus,
   onEditValidationDate,
 }: SddDetailDrawerProps) {
+  const [consultedEcosCase, setConsultedEcosCase] = useState<EcosCase | null>(
+    null
+  );
+
+  // Réinitialise la consultation ECOS si la SDD affichée change ou se ferme
   useEffect(() => {
-    if (!item) return;
+    setConsultedEcosCase(null);
+  }, [item?.id]);
+
+  useEffect(() => {
+    if (!item || consultedEcosCase) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [item, onClose]);
+  }, [item, consultedEcosCase, onClose]);
 
   if (!item) return null;
 
@@ -516,12 +527,14 @@ export function SddDetailDrawer({
                         </span>
                       </div>
                     </div>
-                    <Link
-                      href="/ecos"
-                      className="shrink-0 rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1 text-xs font-semibold text-[#0B1E36] hover:border-[#00A3E0] hover:text-[#00A3E0]"
+                    <button
+                      type="button"
+                      onClick={() => setConsultedEcosCase(ecosCase)}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#00A3E0]/35 bg-white px-3 py-1.5 text-xs font-semibold text-[#0369A1] shadow-sm transition hover:border-[#00A3E0] hover:bg-[#EEF9FE] hover:text-[#0B1E36]"
                     >
-                      Consulter
-                    </Link>
+                      <Eye className="h-3.5 w-3.5 text-[#00A3E0]" />
+                      Consulter l&apos;ECOS
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -552,6 +565,14 @@ export function SddDetailDrawer({
           </div>
         )}
       </div>
+
+      {/* Panneau superposé de consultation complète d'une fiche ECOS (sans quitter la SDD) */}
+      <EcosCaseViewerModal
+        ecosCase={consultedEcosCase}
+        sddCode={item.code}
+        sddTitle={item.title}
+        onClose={() => setConsultedEcosCase(null)}
+      />
     </div>
   );
 }
