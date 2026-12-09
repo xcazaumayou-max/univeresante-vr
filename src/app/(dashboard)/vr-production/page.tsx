@@ -31,6 +31,7 @@ import {
   isActiveVrScenario,
   normalizeEcosCompetence,
   normalizeEcosCompetencesList,
+  normalizeVrStatus,
   SDD_FAMILIES,
   type EcosCase,
   type EcosCompetence,
@@ -44,12 +45,14 @@ import {
   formatValidationDateFr,
   FRENCH_MONTHS,
   getAcademicCampaignRange,
+  getVrStageConfig,
   MEDICAL_SPECIALTIES,
   PRIORITY_BY_ID,
   SAMPLE_SDD_SCENARIOS,
   VR_PIPELINE_STAGES,
   VR_PRIORITIES,
   VR_STAGE_BY_ID,
+  VR_TOTAL_STEPS,
 } from "@/lib/vr-production/constants";
 import {
   resolveCreatorName,
@@ -89,7 +92,7 @@ function translatePostgresError(message: string): string {
     return "Pour créer plusieurs scénarios VR sur une même SDD (avec des compétences différentes), exécutez la migration SQL `supabase/migrations/004_multi_competences_and_sdd_scenarios.sql` dans Supabase.";
   }
   if (lower.includes("ecos_sdd_vr_status_check")) {
-    return "Pour enregistrer le statut « Non sélectionné », exécutez la migration SQL `supabase/migrations/005_vr_stage_non_selectionne.sql` dans Supabase.";
+    return "Pour enregistrer les nouveaux statuts du pipeline VR (« En cours de création », etc.), exécutez la migration SQL `supabase/migrations/018_merge_vr_stages.sql` dans Supabase.";
   }
   if (lower.includes("validation_date")) {
     return "Pour enregistrer la date de validation, exécutez la migration SQL `supabase/migrations/017_scenario_validation_date.sql` dans Supabase.";
@@ -120,15 +123,17 @@ function normalizeSddRow(raw: Record<string, unknown>): EcosSdd {
     competenceValue
   );
 
-  // Regroupe par défaut en Étape 0 ("non_selectionne") toute fiche SDD sans créateur/utilisateur assigné
+  // Regroupe par défaut en Étape 0 ("non_selectionne") toute fiche SDD sans créateur/utilisateur assigné,
+  // et normalise les anciennes étapes 1/2/3 (`a_definir`, `scenarisation`, `en_production`) en `en_cours_de_creation`
+  const rawStatus = typeof raw.vr_status === "string" ? raw.vr_status.trim().toLowerCase() : "";
   const hasNoCreator = !base.created_by && !base.created_by_name?.trim();
   const normalizedStatus: VrStatus =
-    base.vr_status === "non_selectionne" ||
-    (base.vr_status === "a_definir" &&
+    rawStatus === "non_selectionne" ||
+    (rawStatus === "a_definir" &&
       hasNoCreator &&
       !isActiveVrScenario(base))
       ? "non_selectionne"
-      : base.vr_status;
+      : normalizeVrStatus(rawStatus);
 
   return {
     ...base,
@@ -143,10 +148,10 @@ function normalizeSddRow(raw: Record<string, unknown>): EcosSdd {
 function buildPreviewSamples(): EcosSdd[] {
   const now = new Date().toISOString();
   return SAMPLE_SDD_SCENARIOS.map((seed, index) => {
-    const isUnassigned = seed.vr_status === "a_definir";
+    const isUnassigned = seed.vr_status === "non_selectionne";
     return {
       ...seed,
-      vr_status: isUnassigned ? "non_selectionne" : seed.vr_status,
+      vr_status: seed.vr_status,
       famille: getSddFamilyByNumber(seed.sdd_number),
       competences: [seed.competence],
       id: `preview-sdd-${index + 1}`,
@@ -210,9 +215,7 @@ export default function VrProductionPage() {
     "all" | EcosCompetence
   >("all");
   const [priorityFilter, setPriorityFilter] = useState<"all" | VrPriority>("all");
-  const [stageFilter, setStageFilter] = useState<
-    "all" | Exclude<VrStatus, "archive">
-  >("all");
+  const [stageFilter, setStageFilter] = useState<"all" | VrStatus>("all");
   const [valDateFrom, setValDateFrom] = useState("");
   const [valDateTo, setValDateTo] = useState("");
   const [valMonthFilter, setValMonthFilter] = useState<string>("all");
@@ -325,10 +328,9 @@ export default function VrProductionPage() {
         { event: "*", schema: "public", table: "ecos_sdd" },
         (payload) => {
           if (payload.eventType === "INSERT") {
-            const inserted = normalizeSddRow(
-              payload.new as Record<string, unknown>
-            );
-            if (inserted.vr_status === "archive") return;
+            const rawNew = payload.new as Record<string, unknown>;
+            if (rawNew.vr_status === "archive") return;
+            const inserted = normalizeSddRow(rawNew);
             setItems((prev) => {
               if (prev.some((row) => row.id === inserted.id)) {
                 return prev.map((row) =>
@@ -340,11 +342,10 @@ export default function VrProductionPage() {
               );
             });
           } else if (payload.eventType === "UPDATE") {
-            const updated = normalizeSddRow(
-              payload.new as Record<string, unknown>
-            );
+            const rawNew = payload.new as Record<string, unknown>;
+            const updated = normalizeSddRow(rawNew);
             setItems((prev) => {
-              if (updated.vr_status === "archive") {
+              if (rawNew.vr_status === "archive") {
                 return prev.filter((row) => row.id !== updated.id);
               }
               const exists = prev.some((row) => row.id === updated.id);
@@ -479,7 +480,7 @@ export default function VrProductionPage() {
   }, []);
 
   const handleSelectStageFilter = useCallback(
-    (nextStage: "all" | Exclude<VrStatus, "archive">) => {
+    (nextStage: "all" | VrStatus) => {
       setStageFilter(nextStage);
       if (nextStage === "publie") {
         setSortField("validation_date");
@@ -586,7 +587,8 @@ export default function VrProductionPage() {
           PRIORITY_BY_ID[b.vr_priority].weight;
       } else if (sortField === "vr_status") {
         cmp =
-          VR_STAGE_BY_ID[a.vr_status].step - VR_STAGE_BY_ID[b.vr_status].step;
+          getVrStageConfig(a.vr_status).step -
+          getVrStageConfig(b.vr_status).step;
       } else if (sortField === "validation_date") {
         const aDate = a.validation_date?.slice(0, 10) ?? "";
         const bDate = b.validation_date?.slice(0, 10) ?? "";
@@ -630,11 +632,8 @@ export default function VrProductionPage() {
       (i) => i.vr_status === "non_selectionne"
     ).length;
     const activeItems = items.filter((i) => i.vr_status !== "non_selectionne");
-    const inProduction = items.filter(
-      (i) =>
-        i.vr_status === "a_definir" ||
-        i.vr_status === "scenarisation" ||
-        i.vr_status === "en_production"
+    const inCreation = items.filter(
+      (i) => i.vr_status === "en_cours_de_creation"
     ).length;
     const inTesting = items.filter(
       (i) => i.vr_status === "recette_clinique"
@@ -645,10 +644,10 @@ export default function VrProductionPage() {
         ? 0
         : Math.round(
             (activeItems.reduce(
-              (acc, cur) => acc + (VR_STAGE_BY_ID[cur.vr_status]?.step ?? 0),
+              (acc, cur) => acc + getVrStageConfig(cur.vr_status).step,
               0
             ) /
-              (activeItems.length * 5)) *
+              (activeItems.length * VR_TOTAL_STEPS)) *
               100
           );
 
@@ -661,7 +660,7 @@ export default function VrProductionPage() {
       total,
       unassigned,
       activeCount: activeItems.length,
-      inProduction,
+      inCreation,
       inTesting,
       deployed,
       avgProgress,
@@ -920,7 +919,7 @@ export default function VrProductionPage() {
   // Changement d'étape rapide (Tableau, Kanban Drag&Drop, Bouton "Prendre en charge" ou Drawer)
   const handleChangeStage = async (
     item: EcosSdd,
-    nextStatus: Exclude<VrStatus, "archive">,
+    nextStatus: VrStatus,
     overrideValidationDate?: string | null
   ) => {
     if (!isAdmin || item.vr_status === nextStatus) return;
@@ -1164,7 +1163,7 @@ export default function VrProductionPage() {
   };
 
   const handleClaimScenario = (item: EcosSdd) => {
-    void handleChangeStage(item, "a_definir");
+    void handleChangeStage(item, "en_cours_de_creation");
   };
 
   // Suppression
@@ -1425,39 +1424,67 @@ export default function VrProductionPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-5 shadow-card">
+        <button
+          type="button"
+          onClick={() =>
+            handleSelectStageFilter(
+              stageFilter === "en_cours_de_creation"
+                ? "all"
+                : "en_cours_de_creation"
+            )
+          }
+          className={cn(
+            "rounded-2xl border bg-white p-4 sm:p-5 text-left shadow-card transition hover:border-[#00A3E0]",
+            stageFilter === "en_cours_de_creation"
+              ? "border-[#00A3E0] ring-2 ring-[#00A3E0]/20"
+              : "border-[#E2E8F0]"
+          )}
+        >
           <p className="text-xs font-medium text-[#64748B]">
-            À scénariser &amp; Production 360°/3D
+            {VR_STAGE_BY_ID.en_cours_de_creation.label}
           </p>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="font-display text-2xl font-bold text-[#00A3E0]">
-              {kpis.inProduction}
+              {kpis.inCreation}
             </span>
             <span className="text-[11px] font-medium text-[#64748B]">
-              Étapes 1 à 3
+              Étape {VR_STAGE_BY_ID.en_cours_de_creation.step}
             </span>
           </div>
           <p className="mt-1.5 text-[11px] text-[#64748B]">
-            Scénarios attribués en création
+            Scénarisation, storyboard &amp; production 360°/3D
           </p>
-        </div>
+        </button>
 
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-5 shadow-card">
+        <button
+          type="button"
+          onClick={() =>
+            handleSelectStageFilter(
+              stageFilter === "recette_clinique" ? "all" : "recette_clinique"
+            )
+          }
+          className={cn(
+            "rounded-2xl border bg-white p-4 sm:p-5 text-left shadow-card transition hover:border-[#8B0E3E]/60",
+            stageFilter === "recette_clinique"
+              ? "border-[#8B0E3E] ring-2 ring-[#8B0E3E]/20"
+              : "border-[#E2E8F0]"
+          )}
+        >
           <p className="text-xs font-medium text-[#64748B]">
-            En test pédagogique
+            {VR_STAGE_BY_ID.recette_clinique.label}
           </p>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="font-display text-2xl font-bold text-[#8B0E3E]">
               {kpis.inTesting}
             </span>
             <span className="text-[11px] font-medium text-[#64748B]">
-              Étape 4
+              Étape {VR_STAGE_BY_ID.recette_clinique.step}
             </span>
           </div>
           <p className="mt-1.5 text-[11px] text-[#64748B]">
             Recette clinique &amp; ergonomie VR
           </p>
-        </div>
+        </button>
 
         <button
           type="button"
@@ -1472,14 +1499,14 @@ export default function VrProductionPage() {
           )}
         >
           <p className="text-xs font-medium text-[#64748B]">
-            Validés / Casque
+            {VR_STAGE_BY_ID.publie.label}
           </p>
           <div className="mt-2 flex items-baseline justify-between">
             <span className="font-display text-2xl font-bold text-emerald-600">
               {kpis.deployed}
             </span>
             <span className="text-[11px] font-medium text-[#64748B]">
-              Étape 5
+              Étape {VR_STAGE_BY_ID.publie.step}
             </span>
           </div>
           <p className="mt-1.5 text-[11px] text-[#64748B]">

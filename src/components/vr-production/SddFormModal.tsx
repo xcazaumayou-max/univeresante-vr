@@ -23,6 +23,7 @@ import {
   isActiveVrScenario,
   normalizeEcosCompetence,
   normalizeEcosCompetencesList,
+  normalizeVrStatus,
   type EcosCompetence,
   type EcosSdd,
   type EcosSddMetadata,
@@ -35,12 +36,12 @@ import {
   formatSddCode,
   formatValidationDateFr,
   getTodayIsoDate,
+  getVrStageConfig,
   MEDICAL_SPECIALTIES,
   VR_ENVIRONMENTS,
   VR_FORMATS,
   VR_PIPELINE_STAGES,
   VR_PRIORITIES,
-  VR_STAGE_BY_ID,
 } from "@/lib/vr-production/constants";
 import {
   buildMergedSddCatalog,
@@ -58,7 +59,7 @@ export interface SddFormPayload {
   competence: EcosCompetence;
   competences: EcosCompetence[];
   specialties: string[];
-  vr_status: Exclude<VrStatus, "archive">;
+  vr_status: VrStatus;
   vr_priority: VrPriority;
   vr_environment: string | null;
   vr_scenario_summary: string | null;
@@ -107,8 +108,7 @@ export function SddFormModal({
   ]);
   const [customSpecialty, setCustomSpecialty] = useState("");
   const [vrPriority, setVrPriority] = useState<VrPriority>("haute");
-  const [vrStatus, setVrStatus] =
-    useState<Exclude<VrStatus, "archive">>("a_definir");
+  const [vrStatus, setVrStatus] = useState<VrStatus>("en_cours_de_creation");
   const [vrEnvironment, setVrEnvironment] = useState<string>(
     VR_ENVIRONMENTS[0]
   );
@@ -193,6 +193,7 @@ export function SddFormModal({
             );
             return {
               ...base,
+              vr_status: normalizeVrStatus(raw.vr_status),
               competence: list[0] ?? normalizeEcosCompetence(compVal),
               competences: list,
             };
@@ -242,8 +243,7 @@ export function SddFormModal({
       }
 
       const scenarioIndex = idx + 1;
-      const stageLabel =
-        VR_STAGE_BY_ID[scenario.vr_status]?.shortLabel ?? "En cours";
+      const stageLabel = getVrStageConfig(scenario.vr_status).shortLabel;
       const covered = getItemCompetences(scenario);
 
       for (const comp of covered) {
@@ -442,11 +442,7 @@ export function SddFormModal({
       setSelectedCompetences(getItemCompetences(editingItem));
       setSpecialties(editingItem.specialties ?? []);
       setVrPriority(editingItem.vr_priority);
-      setVrStatus(
-        editingItem.vr_status === "archive"
-          ? "a_definir"
-          : editingItem.vr_status
-      );
+      setVrStatus(normalizeVrStatus(editingItem.vr_status));
       setVrEnvironment(editingItem.vr_environment ?? "");
       setVrFormat(meta.vr_format ?? "3d_realtime");
       setTargetHeadset(meta.target_headset ?? "Meta Quest 3");
@@ -472,7 +468,7 @@ export function SddFormModal({
       setSpecialties([]);
       setCustomSpecialty("");
       setVrPriority("haute");
-      setVrStatus("a_definir");
+      setVrStatus("en_cours_de_creation");
       setVrEnvironment(VR_ENVIRONMENTS[0]);
       setVrFormat("3d_realtime");
       setTargetHeadset("Meta Quest 3");
@@ -1113,7 +1109,7 @@ export function SddFormModal({
                 id="vrStatus"
                 value={vrStatus}
                 onChange={(e) => {
-                  const next = e.target.value as Exclude<VrStatus, "archive">;
+                  const next = e.target.value as VrStatus;
                   setVrStatus(next);
                   if (next === "publie" && !validationDate) {
                     setValidationDate(getTodayIsoDate());

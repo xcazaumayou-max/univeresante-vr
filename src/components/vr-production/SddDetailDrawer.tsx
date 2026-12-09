@@ -35,8 +35,9 @@ import { AssignmentBadges } from "@/components/assignments/AssignmentBadges";
 import {
   formatValidationDateFr,
   getVrFormatLabel,
+  getVrStageConfig,
   VR_PIPELINE_STAGES,
-  VR_STAGE_BY_ID,
+  VR_TOTAL_STEPS,
 } from "@/lib/vr-production/constants";
 import {
   VrPriorityBadge,
@@ -62,7 +63,7 @@ interface SddDetailDrawerProps {
   onDelete: (item: EcosSdd) => void;
   onChangeStatus: (
     item: EcosSdd,
-    nextStatus: Exclude<VrStatus, "archive">
+    nextStatus: VrStatus
   ) => void;
   onEditValidationDate?: (item: EcosSdd) => void;
 }
@@ -97,7 +98,7 @@ export function SddDetailDrawer({
   if (!item) return null;
 
   const meta = item.metadata ?? {};
-  const currentStep = VR_STAGE_BY_ID[item.vr_status]?.step ?? 0;
+  const currentStep = getVrStageConfig(item.vr_status).step;
   const isUnassigned = item.vr_status === "non_selectionne";
   const formattedTargetDate = item.target_release_date
     ? new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(
@@ -248,11 +249,11 @@ export function SddDetailDrawer({
                   : "Pipeline de production VR (cliquez pour changer d'étape)"}
               </h3>
               <span className="text-xs font-bold text-[#00A3E0]">
-                Étape {currentStep} / 5
+                Étape {currentStep} / {VR_TOTAL_STEPS}
               </span>
             </div>
 
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-6">
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
               {VR_PIPELINE_STAGES.map((stage) => {
                 const isCompleted = stage.step < currentStep;
                 const isCurrent = stage.id === item.vr_status;

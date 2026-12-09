@@ -751,7 +751,7 @@ export default function EcosPage() {
         competence: availableComps[0],
         competences: availableComps,
         specialties: activeDraft.specialty ? [activeDraft.specialty] : [],
-        vr_status: "a_definir",
+        vr_status: "en_cours_de_creation",
         vr_priority: availableComps.includes("Urgence vitale")
           ? "critique"
           : "haute",
@@ -833,7 +833,7 @@ export default function EcosPage() {
       setCreatedVrLink(sddCode);
       showToast(
         "success",
-        `Scénario VR créé pour ${sddCode} (étape « À scénariser ») et attribué à ${currentCreatorName} !`
+        `Scénario VR créé pour ${sddCode} (étape « En cours de création ») et attribué à ${currentCreatorName} !`
       );
     } finally {
       setCreatingVr(false);
@@ -1210,7 +1210,7 @@ export default function EcosPage() {
             <CheckCircle2 className="h-4 w-4 text-emerald-500" />
             <span>
               Scénario VR <strong>{createdVrLink}</strong> créé et ajouté dans
-              la colonne « À scénariser » de votre pipeline VR !
+              la colonne « En cours de création » de votre pipeline VR !
             </span>
           </div>
           <Link

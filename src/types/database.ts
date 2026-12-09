@@ -23,14 +23,33 @@ export function normalizeUserRole(
   return "lecteur";
 }
 
-export type VrStatus =
-  | "non_selectionne"
-  | "a_definir"
-  | "scenarisation"
-  | "en_production"
-  | "recette_clinique"
-  | "publie"
-  | "archive";
+export const VR_STATUSES = [
+  "non_selectionne",
+  "en_cours_de_creation",
+  "recette_clinique",
+  "publie",
+] as const;
+
+export type VrStatus = (typeof VR_STATUSES)[number];
+
+/**
+ * Normalise un statut VR brut issu de Supabase (y compris les anciennes clés
+ * `a_definir`, `scenarisation`, `en_production` fusionnées en `en_cours_de_creation`).
+ */
+export function normalizeVrStatus(raw: unknown): VrStatus {
+  const val = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+  if (
+    val === "en_cours_de_creation" ||
+    val === "a_definir" ||
+    val === "scenarisation" ||
+    val === "en_production"
+  ) {
+    return "en_cours_de_creation";
+  }
+  if (val === "recette_clinique") return "recette_clinique";
+  if (val === "publie") return "publie";
+  return "non_selectionne";
+}
 
 export type VrPriority = "basse" | "moyenne" | "haute" | "critique";
 
@@ -223,9 +242,18 @@ export function getItemCompetences(item: Pick<EcosSdd, "competence" | "competenc
  * créé/édité par l'équipe (et non à une simple fiche de référence issue du seed 356 SDD).
  */
 export function isActiveVrScenario(item: EcosSdd): boolean {
-  if (item.vr_status === "non_selectionne") return false;
+  const raw = String(item.vr_status ?? "").trim();
+  if (raw === "non_selectionne" || raw === "archive") return false;
   if (item.metadata?.is_vr_scenario === true) return true;
-  if (item.vr_status && item.vr_status !== "a_definir") return true;
+  if (
+    raw === "en_cours_de_creation" ||
+    raw === "scenarisation" ||
+    raw === "en_production" ||
+    raw === "recette_clinique" ||
+    raw === "publie"
+  ) {
+    return true;
+  }
   if (item.created_by || item.created_by_name?.trim()) return true;
   if (item.vr_scenario_summary?.trim()) return true;
   if (item.metadata?.pedagogical_objective?.trim()) return true;

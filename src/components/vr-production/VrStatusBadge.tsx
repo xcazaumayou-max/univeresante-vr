@@ -3,10 +3,10 @@
 import React from "react";
 import type { VrPriority, VrStatus } from "@/types/database";
 import {
+  getVrStageConfig,
   PRIORITY_BY_ID,
   VR_ACTIVE_STAGES,
-  VR_PIPELINE_STAGES,
-  VR_STAGE_BY_ID,
+  VR_TOTAL_STEPS,
 } from "@/lib/vr-production/constants";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +17,7 @@ export function VrStatusBadge({
   status: VrStatus;
   compact?: boolean;
 }) {
-  const stage = VR_STAGE_BY_ID[status] ?? VR_PIPELINE_STAGES[0];
+  const stage = getVrStageConfig(status);
 
   return (
     <span
@@ -52,12 +52,13 @@ export function VrPriorityBadge({ priority }: { priority: VrPriority }) {
 }
 
 export function VrStageProgressBar({ status }: { status: VrStatus }) {
-  const currentStep = VR_STAGE_BY_ID[status]?.step ?? 0;
+  const stageConfig = getVrStageConfig(status);
+  const currentStep = stageConfig.step;
 
   return (
     <div
       className="flex items-center gap-1"
-      title={`Étape ${currentStep}/5 — ${VR_STAGE_BY_ID[status]?.label ?? ""}`}
+      title={`Étape ${currentStep}/${VR_TOTAL_STEPS} — ${stageConfig.label}`}
     >
       {VR_ACTIVE_STAGES.map((stage) => {
         const filled = stage.step <= currentStep;
@@ -72,7 +73,7 @@ export function VrStageProgressBar({ status }: { status: VrStatus }) {
         );
       })}
       <span className="ml-1.5 text-[11px] font-semibold tabular-nums text-[#64748B]">
-        {currentStep}/5
+        {currentStep}/{VR_TOTAL_STEPS}
       </span>
     </div>
   );

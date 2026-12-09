@@ -1,5 +1,6 @@
 import {
   getItemCompetences,
+  normalizeVrStatus,
   type EcosSdd,
   type EcosSddMetadata,
   type VrPriority,
@@ -7,7 +8,7 @@ import {
 } from "@/types/database";
 
 export interface VrStageConfig {
-  id: Exclude<VrStatus, "archive">;
+  id: VrStatus;
   step: number;
   label: string;
   shortLabel: string;
@@ -18,6 +19,13 @@ export interface VrStageConfig {
   progressBarClass: string;
 }
 
+/**
+ * Configuration unique et centralisée du pipeline de production VR :
+ *  - Étape 0 : Non sélectionné (hors parcours / à pourvoir)
+ *  - Étape 1 : En cours de création (fusion des anciennes étapes 1, 2 et 3)
+ *  - Étape 2 : Test pédagogique (ancienne étape 4)
+ *  - Étape 3 : Validé / Casque (ancienne étape 5, avec gestion de validation_date)
+ */
 export const VR_PIPELINE_STAGES: VrStageConfig[] = [
   {
     id: "non_selectionne",
@@ -31,41 +39,20 @@ export const VR_PIPELINE_STAGES: VrStageConfig[] = [
     progressBarClass: "bg-slate-400",
   },
   {
-    id: "a_definir",
+    id: "en_cours_de_creation",
     step: 1,
-    label: "À scénariser",
-    shortLabel: "À scénariser",
-    description: "SDD attribuée, cahier des charges pédagogique à rédiger.",
+    label: "En cours de création",
+    shortLabel: "En création",
+    description:
+      "Scénarisation, storyboard, dialogues, captation 360°/3D et intégration VR en cours.",
     badgeClass: "bg-[#EEF9FE] text-[#0369A1] ring-1 ring-[#00A3E0]/30",
     dotClass: "bg-[#00A3E0]",
     columnHeaderClass: "border-t-[#00A3E0] bg-[#EEF9FE]/80",
     progressBarClass: "bg-[#00A3E0]",
   },
   {
-    id: "scenarisation",
-    step: 2,
-    label: "Storyboard / Dialogues",
-    shortLabel: "Storyboard",
-    description: "Arbre décisionnel, répliques patient et interactions VR en cours.",
-    badgeClass: "bg-sky-50 text-sky-800 ring-1 ring-[#38BDF8]/40",
-    dotClass: "bg-[#38BDF8]",
-    columnHeaderClass: "border-t-[#38BDF8] bg-sky-50/70",
-    progressBarClass: "bg-[#38BDF8]",
-  },
-  {
-    id: "en_production",
-    step: 3,
-    label: "Tournage 360° / Modélisation 3D",
-    shortLabel: "360° / 3D",
-    description: "Captation vidéo 360°, assets 3D, audio spatial et intégration Unity.",
-    badgeClass: "bg-[#0B1E36]/10 text-[#0B1E36] ring-1 ring-[#0B1E36]/20",
-    dotClass: "bg-[#0B1E36]",
-    columnHeaderClass: "border-t-[#0B1E36] bg-[#0B1E36]/[0.05]",
-    progressBarClass: "bg-[#0B1E36]",
-  },
-  {
     id: "recette_clinique",
-    step: 4,
+    step: 2,
     label: "Test pédagogique",
     shortLabel: "Test péda.",
     description: "Relecture clinique, test d'ergonomie casque et validation ECOS.",
@@ -76,7 +63,7 @@ export const VR_PIPELINE_STAGES: VrStageConfig[] = [
   },
   {
     id: "publie",
-    step: 5,
+    step: 3,
     label: "Validé / Casque",
     shortLabel: "Validé / Casque",
     description: "Scénario validé, compilé et disponible sur la flotte de casques VR.",
@@ -88,26 +75,18 @@ export const VR_PIPELINE_STAGES: VrStageConfig[] = [
 ];
 
 export const VR_ACTIVE_STAGES = VR_PIPELINE_STAGES.filter((s) => s.step >= 1);
+export const VR_TOTAL_STEPS = VR_ACTIVE_STAGES.length;
 
 export const VR_STAGE_BY_ID: Record<VrStatus, VrStageConfig> = {
   non_selectionne: VR_PIPELINE_STAGES[0],
-  a_definir: VR_PIPELINE_STAGES[1],
-  scenarisation: VR_PIPELINE_STAGES[2],
-  en_production: VR_PIPELINE_STAGES[3],
-  recette_clinique: VR_PIPELINE_STAGES[4],
-  publie: VR_PIPELINE_STAGES[5],
-  archive: {
-    id: "non_selectionne",
-    step: 0,
-    label: "Archivé",
-    shortLabel: "Archivé",
-    description: "Scénario archivé.",
-    badgeClass: "bg-slate-100 text-slate-500 ring-1 ring-slate-200",
-    dotClass: "bg-slate-300",
-    columnHeaderClass: "border-t-slate-300 bg-slate-50",
-    progressBarClass: "bg-slate-300",
-  },
+  en_cours_de_creation: VR_PIPELINE_STAGES[1],
+  recette_clinique: VR_PIPELINE_STAGES[2],
+  publie: VR_PIPELINE_STAGES[3],
 };
+
+export function getVrStageConfig(status: unknown): VrStageConfig {
+  return VR_STAGE_BY_ID[normalizeVrStatus(status)];
+}
 
 export interface PriorityConfig {
   id: VrPriority;
@@ -296,9 +275,9 @@ export function exportSddToCsv(
   const csvLines = [
     headers.map(escapeCsvCell).join(";"),
     ...rows.map((row) => {
-      const stage = VR_STAGE_BY_ID[row.vr_status];
+      const stage = getVrStageConfig(row.vr_status);
       const priority = PRIORITY_BY_ID[row.vr_priority];
-      const progress = Math.round((stage.step / 5) * 100);
+      const progress = Math.round((stage.step / VR_TOTAL_STEPS) * 100);
       const meta = row.metadata ?? {};
 
       return [
@@ -355,7 +334,7 @@ export const SAMPLE_SDD_SCENARIOS: SampleSddSeed[] = [
     title: "Douleur abdominale",
     competence: "Stratégie diagnostique",
     specialties: ["Hépato-Gastro-Entérologie", "Chirurgie", "Médecine d'urgence"],
-    vr_status: "a_definir",
+    vr_status: "non_selectionne",
     vr_priority: "haute",
     vr_environment: "Box des urgences",
     vr_scenario_summary:
@@ -378,7 +357,7 @@ export const SAMPLE_SDD_SCENARIOS: SampleSddSeed[] = [
     title: "État de mort apparente (Arrêt cardio-respiratoire)",
     competence: "Urgence vitale",
     specialties: ["Anesthésie-Réanimation", "Médecine d'urgence", "Cardiologie"],
-    vr_status: "a_definir",
+    vr_status: "non_selectionne",
     vr_priority: "critique",
     vr_environment: "Chambre hospitalière CHU",
     vr_scenario_summary:
@@ -401,7 +380,7 @@ export const SAMPLE_SDD_SCENARIOS: SampleSddSeed[] = [
     title: "Déficit neurologique sensitif et/ou moteur",
     competence: "Examen clinique",
     specialties: ["Neurologie", "Médecine d'urgence"],
-    vr_status: "scenarisation",
+    vr_status: "en_cours_de_creation",
     vr_priority: "critique",
     vr_environment: "Box des urgences",
     vr_scenario_summary:
@@ -470,7 +449,7 @@ export const SAMPLE_SDD_SCENARIOS: SampleSddSeed[] = [
     title: "Annonce d'un diagnostic de maladie grave au patient et/ou à sa famille",
     competence: "Annonce/ Information au patient",
     specialties: ["Oncologie", "Médecine générale", "Pneumologie"],
-    vr_status: "en_production",
+    vr_status: "en_cours_de_creation",
     vr_priority: "haute",
     vr_environment: "Salle d'annonce / Consultation",
     vr_scenario_summary:

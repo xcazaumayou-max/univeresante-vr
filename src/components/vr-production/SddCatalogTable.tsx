@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import {
   getItemCompetences,
+  normalizeVrStatus,
   type EcosSdd,
   type ScenarioAssignment,
   type VrStatus,
@@ -51,7 +52,7 @@ interface SddCatalogTableProps {
   onEdit: (item: EcosSdd) => void;
   onClaim: (item: EcosSdd) => void;
   onDelete: (item: EcosSdd) => void;
-  onQuickStatusChange: (item: EcosSdd, nextStatus: Exclude<VrStatus, "archive">) => void;
+  onQuickStatusChange: (item: EcosSdd, nextStatus: VrStatus) => void;
   onEditValidationDate?: (item: EcosSdd) => void;
   updatingId: string | null;
   readOnly?: boolean;
@@ -306,15 +307,11 @@ export function SddCatalogTable({
                         <select
                           aria-label={`Changer l'étape VR de ${item.code}`}
                           disabled={isUpdating}
-                          value={
-                            item.vr_status === "archive"
-                              ? "non_selectionne"
-                              : item.vr_status
-                          }
+                          value={normalizeVrStatus(item.vr_status)}
                           onChange={(e) =>
                             onQuickStatusChange(
                               item,
-                              e.target.value as Exclude<VrStatus, "archive">
+                              e.target.value as VrStatus
                             )
                           }
                           className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-1 text-[11px] font-medium text-[#334155] transition focus:border-[#00A3E0] focus:bg-white focus:outline-none disabled:opacity-50"

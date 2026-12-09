@@ -34,7 +34,7 @@ interface VrKanbanBoardProps {
   onSelect: (item: EcosSdd) => void;
   onEdit: (item: EcosSdd) => void;
   onClaim: (item: EcosSdd) => void;
-  onMoveStage: (item: EcosSdd, nextStatus: Exclude<VrStatus, "archive">) => void;
+  onMoveStage: (item: EcosSdd, nextStatus: VrStatus) => void;
   onEditValidationDate?: (item: EcosSdd) => void;
   updatingId: string | null;
   readOnly?: boolean;
@@ -81,7 +81,7 @@ export function VrKanbanBoard({
 
   const handleDrop = (
     e: React.DragEvent,
-    targetStage: Exclude<VrStatus, "archive">
+    targetStage: VrStatus
   ) => {
     e.preventDefault();
     if (readOnly) return;
@@ -97,7 +97,7 @@ export function VrKanbanBoard({
 
   return (
     <div className="overflow-x-auto pb-2">
-      <div className="grid min-w-[1440px] grid-cols-6 gap-3.5">
+      <div className="grid min-w-[960px] grid-cols-4 gap-4">
         {VR_PIPELINE_STAGES.map((stage, stageIndex) => {
           const columnItems = items.filter(
             (item) => item.vr_status === stage.id

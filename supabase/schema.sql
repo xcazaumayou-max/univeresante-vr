@@ -137,7 +137,7 @@ create table if not exists public.ecos_sdd (
     ]::text[]),
   specialties text[] not null default '{}',
   vr_status text not null default 'non_selectionne'
-    check (vr_status in ('non_selectionne', 'a_definir', 'scenarisation', 'en_production', 'recette_clinique', 'publie', 'archive')),
+    check (vr_status in ('non_selectionne', 'en_cours_de_creation', 'recette_clinique', 'publie')),
   vr_priority text not null default 'moyenne'
     check (vr_priority in ('basse', 'moyenne', 'haute', 'critique')),
   vr_environment text, -- ex: "Box des urgences", "Cabinet médical", "Chambre CHU"
