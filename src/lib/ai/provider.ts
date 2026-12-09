@@ -1,7 +1,4 @@
-import {
-  buildGeminiModelUrl,
-  GEMINI_MODEL,
-} from "@/lib/gemini/config";
+import { buildGeminiModelUrl, GEMINI_MODEL } from "@/lib/gemini/config";
 
 export type AiProvider = "groq" | "gemini";
 
@@ -22,44 +19,43 @@ export const AI_PROVIDER_LABELS: Record<AiProvider, string> = {
 };
 
 /**
- * Seuil à partir duquel un document extrait est considéré comme « très long »
- * pour prioriser Google Gemini s'il est configuré (Groq gratuit ≈ 8 000 TPM).
- */
-export const LONG_DOCUMENT_CHAR_THRESHOLD = 18_000;
-
-/**
- * Limite de troncature propre du contenu utilisateur lorsque l'appel passe sur Groq
- * (~18 000 caractères maximum) afin de prévenir les erreurs HTTP 429 sur le palier gratuit.
+ * Limite de troncature propre du contenu utilisateur lorsque l'appel bascule sur Groq
+ * (~18 000 caractères maximum) afin de respecter le plafond gratuit de tokens/minute (429).
  */
 export const GROQ_DEFAULT_MAX_USER_CHARS = 18_000;
+export const LONG_DOCUMENT_CHAR_THRESHOLD = 18_000;
+
+/** Délai maximal (ms) avant de considérer Google Gemini en dépassement de délai */
+const GEMINI_TIMEOUT_MS = 45_000;
+const GROQ_TIMEOUT_MS = 45_000;
 
 export interface AiExecutionMeta {
   provider: AiProvider;
   providerLabel: string;
   modelUsed: string;
+  /** True dès que la réponse a été produite par Groq (clé Gemini absente ou erreur/indisponibilité Gemini) */
+  fallbackUsed: boolean;
+  /** Motif précis en français affiché dans l'annotation visible en cas de passage sur Groq */
+  fallbackReason?: string;
   failoverFrom?: AiProvider;
   truncatedForGroq?: boolean;
 }
 
 export interface UnifiedAiCallParams {
-  /** Fournisseur par défaut choisi par l'utilisateur dans Paramètres */
-  provider: AiProvider;
+  /** Conservé pour rétrocompatibilité ; la priorité stricte reste Google Gemini puis bascule Groq */
+  provider?: AiProvider;
   groqApiKey?: string;
   geminiApiKey?: string;
   geminiModel?: string;
   systemPrompt?: string;
-  /** Prompt système allégé optionnel pour Groq (préserve le budget de 8 000 TPM) */
+  /** Prompt système allégé optionnel lorsque l'appel bascule sur Groq */
   groqSystemPrompt?: string;
   userPrompt: string;
-  /** Longueur maximale du prompt utilisateur si l'appel passe sur Groq */
+  /** Longueur maximale du texte transmis à Groq (~18 000 car.) */
   groqMaxUserChars?: number;
-  /**
-   * Pour l'import de très longs PDF dans Base ECOS & Analyse :
-   * priorise Google Gemini si sa clé est renseignée et que le texte dépasse le seuil.
-   */
   preferGeminiForLongInput?: boolean;
   longInputThresholdChars?: number;
-  /** Active le mode JSON structuré (Groq response_format / Gemini responseMimeType) */
+  /** Active la sortie structurée JSON (Gemini responseMimeType / Groq response_format) */
   jsonMode?: boolean;
   temperature?: number;
   maxTokens?: number;
@@ -75,6 +71,8 @@ interface ProviderAttemptError {
   isInvalidKey: boolean;
   isOverloadOrQuota: boolean;
   isModelUnavailable: boolean;
+  isTimeout: boolean;
+  isNetworkError: boolean;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -83,17 +81,23 @@ function sleep(ms: number): Promise<void> {
 
 function classifyProviderError(
   status: number,
-  message: string
+  message: string,
+  extra?: { isTimeout?: boolean; isNetworkError?: boolean }
 ): ProviderAttemptError {
   const lower = message.toLowerCase();
+  const isTimeout = Boolean(extra?.isTimeout);
+  const isNetworkError = Boolean(extra?.isNetworkError);
 
   const isInvalidKey =
-    status === 401 ||
-    lower.includes("api key not valid") ||
-    lower.includes("api_key_invalid") ||
-    lower.includes("invalid api key") ||
-    lower.includes("invalid_api_key") ||
-    lower.includes("authentication failed");
+    !isTimeout &&
+    !isNetworkError &&
+    (status === 401 ||
+      (status === 403 && !lower.includes("quota")) ||
+      lower.includes("api key not valid") ||
+      lower.includes("api_key_invalid") ||
+      lower.includes("invalid api key") ||
+      lower.includes("invalid_api_key") ||
+      lower.includes("authentication failed"));
 
   const isOverloadOrQuota =
     !isInvalidKey &&
@@ -130,7 +134,66 @@ function classifyProviderError(
     isInvalidKey,
     isOverloadOrQuota,
     isModelUnavailable,
+    isTimeout,
+    isNetworkError,
   };
+}
+
+/**
+ * Construit un motif explicite en français expliquant pourquoi l'appel a basculé sur Groq.
+ */
+function buildGeminiFallbackReason(error: ProviderAttemptError): string {
+  const lower = error.message.toLowerCase();
+
+  if (error.isTimeout) {
+    return "Délai d'attente Google Gemini dépassé.";
+  }
+  if (error.isNetworkError) {
+    return "Google Gemini injoignable (erreur réseau).";
+  }
+  if (error.isInvalidKey) {
+    return `Clé API Google Gemini invalide ou refusée (erreur ${error.status || 401}).`;
+  }
+  if (
+    error.status === 429 ||
+    lower.includes("quota") ||
+    lower.includes("resource_exhausted") ||
+    lower.includes("rate limit")
+  ) {
+    return "Quota Google Gemini dépassé (erreur 429).";
+  }
+  if (
+    error.status === 503 ||
+    error.status === 529 ||
+    lower.includes("high demand") ||
+    lower.includes("overloaded") ||
+    lower.includes("temporarily unavailable")
+  ) {
+    return "Google Gemini temporairement saturé (erreur 503 / high demand).";
+  }
+  if (error.status === 404 || error.isModelUnavailable) {
+    return `Modèle Google Gemini (${GEMINI_MODEL}) introuvable ou indisponible (erreur 404).`;
+  }
+  if (error.status >= 500) {
+    return `Erreur serveur Google Gemini (erreur ${error.status}).`;
+  }
+  return `Erreur Google Gemini (${error.message}).`;
+}
+
+function buildGroqErrorReason(error: ProviderAttemptError): string {
+  if (error.isTimeout) {
+    return "Délai d'attente Groq dépassé.";
+  }
+  if (error.isNetworkError) {
+    return "API Groq injoignable (erreur réseau).";
+  }
+  if (error.isInvalidKey) {
+    return "Clé API Groq invalide ou expirée.";
+  }
+  if (error.status === 429 || error.isOverloadOrQuota) {
+    return `Quota ou surcharge Groq (HTTP ${error.status || 429} : ${error.message}).`;
+  }
+  return error.message;
 }
 
 function truncateTextCleanlyForGroq(
@@ -140,15 +203,28 @@ function truncateTextCleanlyForGroq(
   if (text.length <= maxChars) {
     return { text, truncated: false };
   }
-  // Coupe sur un saut de ligne ou un espace proche pour ne pas couper un mot
   const slice = text.slice(0, maxChars);
   const lastBreak = Math.max(slice.lastIndexOf("\n\n"), slice.lastIndexOf(". "));
   const cleanCut =
     lastBreak > maxChars * 0.75 ? slice.slice(0, lastBreak + 1) : slice;
   return {
-    text: `${cleanCut.trim()}\n\n[... texte tronqué proprement à ${cleanCut.length} caractères pour respecter le quota gratuit Groq (8 000 tokens/min) ...]`,
+    text: `${cleanCut.trim()}\n\n[... texte tronqué proprement à ${cleanCut.length} caractères pour respecter la limite gratuite de tokens/minute de Groq ...]`,
     truncated: true,
   };
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function callGroqSingleModel(params: {
@@ -184,20 +260,28 @@ async function callGroqSingleModel(params: {
 
   let response: Response;
   try {
-    response = await fetch(GROQ_API_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${params.apiKey}`,
+    response = await fetchWithTimeout(
+      GROQ_API_URL,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${params.apiKey}`,
+        },
+        body: JSON.stringify(buildBody(params.jsonMode)),
       },
-      body: JSON.stringify(buildBody(params.jsonMode)),
-    });
-  } catch {
+      GROQ_TIMEOUT_MS
+    );
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === "AbortError";
     return {
       ok: false,
       error: classifyProviderError(
         503,
-        "Impossible de joindre l'API Groq. Vérifiez votre connexion internet."
+        isAbort
+          ? "Délai d'attente dépassé sur l'API Groq."
+          : "Impossible de joindre l'API Groq. Vérifiez votre connexion internet.",
+        { isTimeout: isAbort, isNetworkError: !isAbort }
       ),
     };
   }
@@ -207,8 +291,6 @@ async function callGroqSingleModel(params: {
     error?: { message?: string; code?: string; type?: string };
   };
 
-  // Si le modèle Groq refuse `response_format: { type: "json_object" }` (HTTP 400),
-  // on retente immédiatement sans ce paramètre tout en conservant l'instruction JSON du prompt.
   if (
     !response.ok &&
     response.status === 400 &&
@@ -216,20 +298,24 @@ async function callGroqSingleModel(params: {
     (payload.error?.message ?? "").toLowerCase().includes("json")
   ) {
     try {
-      response = await fetch(GROQ_API_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${params.apiKey}`,
+      response = await fetchWithTimeout(
+        GROQ_API_URL,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${params.apiKey}`,
+          },
+          body: JSON.stringify(buildBody(false)),
         },
-        body: JSON.stringify(buildBody(false)),
-      });
+        GROQ_TIMEOUT_MS
+      );
       payload = (await response.json().catch(() => ({}))) as {
         choices?: Array<{ message?: { content?: string | null } }>;
         error?: { message?: string; code?: string; type?: string };
       };
     } catch {
-      // Laisse tomber dans la gestion d'erreur normale
+      // Laisse la gestion d'erreur normale prendre le relais
     }
   }
 
@@ -300,14 +386,17 @@ async function callGroqChain(params: {
     }
 
     lastError = res.error;
-
     if (res.error.isInvalidKey) {
       return { ok: false, error: res.error };
     }
 
-    // Passe au modèle de secours Groq si le modèle est indisponible ou surchargé
     const hasNext = i < GROQ_FALLBACK_MODELS.length - 1;
-    if (!hasNext || (!res.error.isModelUnavailable && !res.error.isOverloadOrQuota)) {
+    if (
+      !hasNext ||
+      (!res.error.isModelUnavailable &&
+        !res.error.isOverloadOrQuota &&
+        !res.error.isTimeout)
+    ) {
       return { ok: false, error: res.error };
     }
   }
@@ -315,9 +404,8 @@ async function callGroqChain(params: {
   return { ok: false, error: lastError };
 }
 
-async function callGeminiSingleModel(params: {
+async function callGeminiPrimary(params: {
   apiKey: string;
-  model: string;
   systemPrompt?: string;
   userPrompt: string;
   jsonMode: boolean;
@@ -327,7 +415,11 @@ async function callGeminiSingleModel(params: {
   | { ok: true; text: string; modelUsed: string }
   | { ok: false; error: ProviderAttemptError }
 > {
-  const endpoint = buildGeminiModelUrl("generateContent", params.apiKey, params.model);
+  const endpoint = buildGeminiModelUrl(
+    "generateContent",
+    params.apiKey,
+    GEMINI_MODEL
+  );
 
   const body: Record<string, unknown> = {
     contents: [
@@ -351,17 +443,25 @@ async function callGeminiSingleModel(params: {
 
   let response: Response;
   try {
-    response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-  } catch {
+    response = await fetchWithTimeout(
+      endpoint,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      },
+      GEMINI_TIMEOUT_MS
+    );
+  } catch (err) {
+    const isAbort = err instanceof Error && err.name === "AbortError";
     return {
       ok: false,
       error: classifyProviderError(
         503,
-        "Impossible de joindre Google AI Studio. Vérifiez votre connexion internet."
+        isAbort
+          ? "Délai d'attente Google Gemini dépassé."
+          : "Google Gemini injoignable (erreur réseau).",
+        { isTimeout: isAbort, isNetworkError: !isAbort }
       ),
     };
   }
@@ -399,88 +499,33 @@ async function callGeminiSingleModel(params: {
     };
   }
 
-  return { ok: true, text, modelUsed: params.model };
-}
-
-async function callGeminiChain(params: {
-  apiKey: string;
-  systemPrompt?: string;
-  userPrompt: string;
-  jsonMode: boolean;
-  temperature: number;
-  maxTokens: number;
-}): Promise<
-  | { ok: true; text: string; modelUsed: string }
-  | { ok: false; error: ProviderAttemptError }
-> {
-  // Utilise systématiquement le modèle centralisé gemini-3.5-flash-lite
-  return callGeminiSingleModel({
-    apiKey: params.apiKey,
-    model: GEMINI_MODEL,
-    systemPrompt: params.systemPrompt,
-    userPrompt: params.userPrompt,
-    jsonMode: params.jsonMode,
-    temperature: params.temperature,
-    maxTokens: params.maxTokens,
-  });
-}
-
-function formatReadableError(
-  provider: AiProvider,
-  error: ProviderAttemptError
-): string {
-  const label = AI_PROVIDER_LABELS[provider];
-  if (error.isInvalidKey) {
-    return `Clé API ${label} invalide ou expirée. Vérifiez votre clé dans l'onglet Paramètres.`;
-  }
-  if (error.isOverloadOrQuota) {
-    return `${label} est temporairement surchargé ou le quota gratuit est atteint (${error.message}). Renseignez une seconde clé (Groq ou Gemini) dans Paramètres pour activer la bascule automatique.`;
-  }
-  return `Erreur ${label} : ${error.message}`;
+  return { ok: true, text, modelUsed: GEMINI_MODEL };
 }
 
 /**
- * Service d'appel IA unifié pour toute l'application UNIVEReSANTE VR
- * (Générateur STECOS, Analyse d'annales ECOS, Promptothèque IA).
+ * Service d'appel IA unifié pour UNIVEReSANTE VR
+ * (Générateur d'ECOS STECOS, Import/Analyse de documents ECOS, Promptothèque IA).
  *
- * - Supporte Groq (`openai/gpt-oss-120b` + secours `llama-3.3-70b-versatile`, `qwen/qwen3.8-27b`)
- *   et Google Gemini (`gemini-3.5-flash-lite`).
- * - Bascule automatique (failover) sur l'autre fournisseur en cas d'erreur 503 / 429 / "high demand",
- *   ou réessai unique après 2 secondes si un seul fournisseur est configuré.
- * - Priorise Google Gemini pour les très longs PDF (si configuré) et tronque proprement
- *   le texte si l'appel passe sur Groq (limite 8 000 tokens/min en palier gratuit).
+ * Règle stricte de priorité et de transparence :
+ * 1. Utilise TOUJOURS Google Gemini (`gemini-3.5-flash-lite`) en priorité si une clé Gemini est configurée.
+ * 2. Bascule automatiquement sur Groq (`openai/gpt-oss-120b`, secours `llama-3.3-70b-versatile` / `qwen/qwen3.8-27b`)
+ *    dès qu'aucune clé Gemini n'est renseignée OU que Gemini échoue (erreur réseau, surcharge 503 / high demand,
+ *    quota 429, erreur serveur 500, modèle introuvable 404 ou délai dépassé).
+ * 3. Tronque proprement le texte (~18 000 car. max) lorsque l'appel passe sur Groq.
+ * 4. Retourne `fallbackUsed: true` et `fallbackReason` en français clair dès que Groq est utilisé.
  */
 export async function callUnifiedAi(
   params: UnifiedAiCallParams
 ): Promise<UnifiedAiResult> {
-  const groqKey = (params.groqApiKey ?? "").trim();
   const geminiKey = (params.geminiApiKey ?? "").trim();
-  const hasGroq = Boolean(groqKey);
+  const groqKey = (params.groqApiKey ?? "").trim();
   const hasGemini = Boolean(geminiKey);
+  const hasGroq = Boolean(groqKey);
 
-  if (!hasGroq && !hasGemini) {
+  if (!hasGemini && !hasGroq) {
     throw new Error(
-      "Aucune clé API IA n'est configurée. Renseignez une clé gratuite Groq ou Google Gemini dans l'onglet Paramètres."
+      "Aucune clé API IA n'est configurée. Renseignez une clé Google Gemini (prioritaire) et/ou une clé Groq de secours dans l'onglet Paramètres."
     );
-  }
-
-  const threshold = params.longInputThresholdChars ?? LONG_DOCUMENT_CHAR_THRESHOLD;
-  const isLongInput =
-    Boolean(params.preferGeminiForLongInput) &&
-    params.userPrompt.length > threshold;
-
-  let primary: AiProvider;
-  let secondary: AiProvider | null = null;
-
-  if (isLongInput && hasGemini) {
-    primary = "gemini";
-    secondary = hasGroq ? "groq" : null;
-  } else if (params.provider === "groq") {
-    primary = hasGroq ? "groq" : "gemini";
-    secondary = hasGroq && hasGemini ? "gemini" : null;
-  } else {
-    primary = hasGemini ? "gemini" : "groq";
-    secondary = hasGemini && hasGroq ? "groq" : null;
   }
 
   const temperature = params.temperature ?? 0.3;
@@ -488,14 +533,34 @@ export async function callUnifiedAi(
   const jsonMode = Boolean(params.jsonMode);
   const groqMaxChars = params.groqMaxUserChars ?? GROQ_DEFAULT_MAX_USER_CHARS;
 
-  const invokeProvider = async (
-    target: AiProvider
-  ): Promise<
-    | { ok: true; text: string; modelUsed: string; truncated?: boolean }
-    | { ok: false; error: ProviderAttemptError }
-  > => {
-    if (target === "groq") {
-      return callGroqChain({
+  // Cas 1 : Aucune clé Gemini renseignée -> passage direct sur Groq avec annotation transparente
+  if (!hasGemini && hasGroq) {
+    const groqRes = await callGroqChain({
+      apiKey: groqKey,
+      systemPrompt: params.groqSystemPrompt ?? params.systemPrompt,
+      userPrompt: params.userPrompt,
+      maxUserChars: groqMaxChars,
+      jsonMode,
+      temperature,
+      maxTokens,
+    });
+
+    if (groqRes.ok) {
+      return {
+        text: groqRes.text,
+        provider: "groq",
+        providerLabel: AI_PROVIDER_LABELS.groq,
+        modelUsed: groqRes.modelUsed,
+        fallbackUsed: true,
+        fallbackReason: "Clé API Google Gemini non renseignée.",
+        truncatedForGroq: groqRes.truncated,
+      };
+    }
+
+    // Si seul Groq est configuré et temporairement saturé, réessaie une fois après 2s
+    if (groqRes.error.isOverloadOrQuota) {
+      await sleep(2000);
+      const retryGroq = await callGroqChain({
         apiKey: groqKey,
         systemPrompt: params.groqSystemPrompt ?? params.systemPrompt,
         userPrompt: params.userPrompt,
@@ -504,8 +569,90 @@ export async function callUnifiedAi(
         temperature,
         maxTokens,
       });
+      if (retryGroq.ok) {
+        return {
+          text: retryGroq.text,
+          provider: "groq",
+          providerLabel: AI_PROVIDER_LABELS.groq,
+          modelUsed: retryGroq.modelUsed,
+          fallbackUsed: true,
+          fallbackReason: "Clé API Google Gemini non renseignée.",
+          truncatedForGroq: retryGroq.truncated,
+        };
+      }
+      throw new Error(
+        `Échec de l'appel IA — Google Gemini : Clé API non renseignée. | Groq : ${buildGroqErrorReason(
+          retryGroq.error
+        )}`
+      );
     }
-    return callGeminiChain({
+
+    throw new Error(
+      `Échec de l'appel IA — Google Gemini : Clé API non renseignée. | Groq : ${buildGroqErrorReason(
+        groqRes.error
+      )}`
+    );
+  }
+
+  // Cas 2 : Clé Google Gemini renseignée -> Priorité #1 à Google Gemini (gemini-3.5-flash-lite)
+  const geminiAttempt = await callGeminiPrimary({
+    apiKey: geminiKey,
+    systemPrompt: params.systemPrompt,
+    userPrompt: params.userPrompt,
+    jsonMode,
+    temperature,
+    maxTokens,
+  });
+
+  if (geminiAttempt.ok) {
+    return {
+      text: geminiAttempt.text,
+      provider: "gemini",
+      providerLabel: AI_PROVIDER_LABELS.gemini,
+      modelUsed: geminiAttempt.modelUsed,
+      fallbackUsed: false,
+    };
+  }
+
+  const geminiReason = buildGeminiFallbackReason(geminiAttempt.error);
+
+  // Bascule automatique vers Groq dès que Gemini échoue et qu'une clé Groq est configurée
+  if (hasGroq) {
+    const groqFallback = await callGroqChain({
+      apiKey: groqKey,
+      systemPrompt: params.groqSystemPrompt ?? params.systemPrompt,
+      userPrompt: params.userPrompt,
+      maxUserChars: groqMaxChars,
+      jsonMode,
+      temperature,
+      maxTokens,
+    });
+
+    if (groqFallback.ok) {
+      return {
+        text: groqFallback.text,
+        provider: "groq",
+        providerLabel: AI_PROVIDER_LABELS.groq,
+        modelUsed: groqFallback.modelUsed,
+        fallbackUsed: true,
+        fallbackReason: geminiReason,
+        failoverFrom: "gemini",
+        truncatedForGroq: groqFallback.truncated,
+      };
+    }
+
+    // Les deux fournisseurs ont échoué : message regroupant la cause pour chacun
+    throw new Error(
+      `Échec sur les deux fournisseurs IA — Google Gemini : ${geminiReason} | Groq : ${buildGroqErrorReason(
+        groqFallback.error
+      )}`
+    );
+  }
+
+  // Aucune clé Groq de secours : sur surcharge Gemini, on tente un réessai unique après 2 secondes
+  if (geminiAttempt.error.isOverloadOrQuota) {
+    await sleep(2000);
+    const retryGemini = await callGeminiPrimary({
       apiKey: geminiKey,
       systemPrompt: params.systemPrompt,
       userPrompt: params.userPrompt,
@@ -513,76 +660,43 @@ export async function callUnifiedAi(
       temperature,
       maxTokens,
     });
-  };
-
-  // 1. Tentative sur le fournisseur principal
-  const firstAttempt = await invokeProvider(primary);
-  if (firstAttempt.ok) {
-    return {
-      text: firstAttempt.text,
-      provider: primary,
-      providerLabel: AI_PROVIDER_LABELS[primary],
-      modelUsed: firstAttempt.modelUsed,
-      truncatedForGroq: firstAttempt.truncated,
-    };
-  }
-
-  // 2. Si erreur de surcharge / quota (503, 429, "high demand") :
-  //    a) bascule automatique sur l'autre fournisseur si configuré
-  //    b) sinon, réessaie une fois après 2 secondes
-  if (firstAttempt.error.isOverloadOrQuota) {
-    if (secondary) {
-      const failoverAttempt = await invokeProvider(secondary);
-      if (failoverAttempt.ok) {
-        return {
-          text: failoverAttempt.text,
-          provider: secondary,
-          providerLabel: AI_PROVIDER_LABELS[secondary],
-          modelUsed: failoverAttempt.modelUsed,
-          failoverFrom: primary,
-          truncatedForGroq: failoverAttempt.truncated,
-        };
-      }
-      // Si les deux fournisseurs sont surchargés, on remonte un message clair
-      throw new Error(
-        `Surcharge sur ${AI_PROVIDER_LABELS[primary]} puis échec de la bascule sur ${AI_PROVIDER_LABELS[secondary]} : ${failoverAttempt.error.message}`
-      );
-    }
-
-    // Un seul fournisseur configuré -> réessai unique après 2 secondes
-    await sleep(2000);
-    const retryAttempt = await invokeProvider(primary);
-    if (retryAttempt.ok) {
+    if (retryGemini.ok) {
       return {
-        text: retryAttempt.text,
-        provider: primary,
-        providerLabel: AI_PROVIDER_LABELS[primary],
-        modelUsed: retryAttempt.modelUsed,
-        truncatedForGroq: retryAttempt.truncated,
+        text: retryGemini.text,
+        provider: "gemini",
+        providerLabel: AI_PROVIDER_LABELS.gemini,
+        modelUsed: retryGemini.modelUsed,
+        fallbackUsed: false,
       };
     }
-    throw new Error(formatReadableError(primary, retryAttempt.error));
+    const retryReason = buildGeminiFallbackReason(retryGemini.error);
+    throw new Error(
+      `Google Gemini : ${retryReason} | Groq : Aucune clé Groq de secours configurée dans Paramètres.`
+    );
   }
 
-  // 3. Si le modèle principal a échoué pour une autre raison non-clé mais qu'un autre fournisseur est dispo
-  if (!firstAttempt.error.isInvalidKey && secondary) {
-    const failoverAttempt = await invokeProvider(secondary);
-    if (failoverAttempt.ok) {
-      return {
-        text: failoverAttempt.text,
-        provider: secondary,
-        providerLabel: AI_PROVIDER_LABELS[secondary],
-        modelUsed: failoverAttempt.modelUsed,
-        failoverFrom: primary,
-        truncatedForGroq: failoverAttempt.truncated,
-      };
-    }
-  }
-
-  throw new Error(formatReadableError(primary, firstAttempt.error));
+  throw new Error(
+    `Google Gemini : ${geminiReason} | Groq : Aucune clé Groq de secours configurée dans Paramètres.`
+  );
 }
 
 export function formatAiModelBadge(meta: AiExecutionMeta): string {
   const base = `${meta.providerLabel} · ${meta.modelUsed}`;
-  return meta.failoverFrom ? `${base} (bascule auto)` : base;
+  return meta.fallbackUsed ? `${base} (secours)` : base;
+}
+
+/**
+ * Retourne le texte d'annotation complet en français uniquement lorsqu'une bascule
+ * sur Groq a eu lieu (retourne null si la réponse provient de Google Gemini).
+ */
+export function formatGroqFallbackNotice(
+  meta?: AiExecutionMeta | null
+): string | null {
+  if (!meta || !meta.fallbackUsed) return null;
+  const reason =
+    meta.fallbackReason || "Google Gemini temporairement indisponible.";
+  const suffix = meta.truncatedForGroq
+    ? " (texte source tronqué à ~18 000 car. pour le palier gratuit Groq)"
+    : "";
+  return `Généré via Groq (${meta.modelUsed}) — Raison : ${reason}${suffix}`;
 }

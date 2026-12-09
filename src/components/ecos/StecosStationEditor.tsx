@@ -29,6 +29,7 @@ import {
   type StecosStation,
 } from "@/lib/ecos/stecos-generator";
 import { formatAiModelBadge } from "@/lib/ai/provider";
+import { AiFallbackNotice } from "@/components/ai/AiFallbackNotice";
 import { cn } from "@/lib/utils";
 
 type StecosTab = "informations" | "synopsis" | "grille";
@@ -383,6 +384,13 @@ export function StecosStationEditor({
           </button>
         </div>
       </div>
+
+      {/* Annotation visible uniquement en cas de bascule sur Groq (avec le motif exact) */}
+      {station.aiMeta?.fallbackUsed && (
+        <div className="border-b border-amber-200/80 bg-amber-50/40 px-5 py-3 sm:px-6">
+          <AiFallbackNotice meta={station.aiMeta} />
+        </div>
+      )}
 
       {/* Onglets internes : Informations & Liens / Synopsis / Grille d'évaluation */}
       <div className="flex overflow-x-auto border-b border-[#E2E8F0] bg-[#F8FAFC]/70 px-5 sm:px-6">

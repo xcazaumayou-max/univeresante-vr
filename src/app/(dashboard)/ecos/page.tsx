@@ -38,6 +38,7 @@ import {
   GROQ_PRIMARY_MODEL,
   type AiExecutionMeta,
 } from "@/lib/ai/provider";
+import { AiFallbackNotice } from "@/components/ai/AiFallbackNotice";
 import {
   ecosDraftToDbPayload,
   type StructuredEcosDraft,
@@ -1203,12 +1204,20 @@ export default function EcosPage() {
           modelName={
             effectiveProvider === "groq"
               ? `Groq · ${GROQ_PRIMARY_MODEL}`
-              : `Google Gemini · ${geminiSettings.model ?? ECOS_GEMINI_PRIMARY_MODEL}`
+              : `Google Gemini · ${ECOS_GEMINI_PRIMARY_MODEL}`
           }
           aiMeta={lastAnalysisAiMeta}
           detectedCount={drafts.length}
         />
       )}
+
+      {/* Annotation visible en cas de bascule sur Groq lors de l'analyse ECOS */}
+      {isAdmin &&
+        workspaceTab === "import" &&
+        analysisStage === "ready" &&
+        lastAnalysisAiMeta?.fallbackUsed && (
+          <AiFallbackNotice meta={lastAnalysisAiMeta} />
+        )}
 
       {/* Panneau récapitulatif multi-cas avec cases à cocher & enregistrement en lot (Admin uniquement) */}
       {isAdmin &&

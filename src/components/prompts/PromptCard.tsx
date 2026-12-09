@@ -29,7 +29,12 @@ import {
   parseVariableTokenContent,
   runAiPromptTest,
 } from "@/lib/prompts/constants";
-import { formatAiModelBadge, GROQ_PRIMARY_MODEL } from "@/lib/ai/provider";
+import {
+  formatAiModelBadge,
+  GROQ_PRIMARY_MODEL,
+  type AiExecutionMeta,
+} from "@/lib/ai/provider";
+import { AiFallbackNotice } from "@/components/ai/AiFallbackNotice";
 import { ECOS_GEMINI_PRIMARY_MODEL } from "@/lib/ecos/gemini-analyzer";
 import { useGeminiSettings } from "@/lib/gemini/settings";
 import { MarkdownRenderer } from "@/components/prompts/MarkdownRenderer";
@@ -147,7 +152,7 @@ export function PromptCard({
   );
   const [runningTest, setRunningTest] = useState(false);
   const [testOutput, setTestOutput] = useState<string | null>(null);
-  const [testModelUsed, setTestModelUsed] = useState<string | null>(null);
+  const [testAiMeta, setTestAiMeta] = useState<AiExecutionMeta | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
   const [copiedOutput, setCopiedOutput] = useState(false);
 
@@ -194,6 +199,7 @@ export function PromptCard({
   const handleRunTest = async () => {
     setTestError(null);
     setTestOutput(null);
+    setTestAiMeta(null);
     setRunningTest(true);
 
     try {
@@ -205,7 +211,7 @@ export function PromptCard({
         geminiModel: settings.model,
       });
       setTestOutput(res.text);
-      setTestModelUsed(formatAiModelBadge(res.aiMeta));
+      setTestAiMeta(res.aiMeta);
     } catch (err) {
       setTestError(
         err instanceof Error
@@ -480,9 +486,9 @@ export function PromptCard({
                 <span className="inline-flex items-center gap-1.5 text-[11px] font-bold">
                   <Sparkles className="h-3.5 w-3.5 text-[#38BDF8]" />
                   Réponse générée (Markdown)
-                  {testModelUsed && (
+                  {testAiMeta && (
                     <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-normal text-[#38BDF8]">
-                      {testModelUsed}
+                      {formatAiModelBadge(testAiMeta)}
                     </span>
                   )}
                 </span>
@@ -504,6 +510,11 @@ export function PromptCard({
                   )}
                 </button>
               </div>
+              {testAiMeta?.fallbackUsed && (
+                <div className="border-b border-amber-200/80 bg-amber-50/40 px-4 py-2.5">
+                  <AiFallbackNotice meta={testAiMeta} />
+                </div>
+              )}
               <div className="max-h-96 overflow-y-auto p-4">
                 <MarkdownRenderer content={testOutput} />
               </div>

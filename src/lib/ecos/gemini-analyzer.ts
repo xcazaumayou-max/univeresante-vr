@@ -390,6 +390,8 @@ export async function analyzeEcosWithAi(params: {
       provider: aiResult.provider,
       providerLabel: aiResult.providerLabel,
       modelUsed: aiResult.modelUsed,
+      fallbackUsed: aiResult.fallbackUsed,
+      fallbackReason: aiResult.fallbackReason,
       failoverFrom: aiResult.failoverFrom,
       truncatedForGroq: aiResult.truncatedForGroq,
     },

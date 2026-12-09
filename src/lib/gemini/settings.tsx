@@ -67,7 +67,7 @@ interface GeminiContextValue {
 }
 
 const DEFAULT_SETTINGS: GeminiSettings = {
-  provider: "groq",
+  provider: "gemini",
   apiKey: "",
   model: GEMINI_MODEL,
   lastVerifiedAt: null,
@@ -93,16 +93,12 @@ export function GeminiProvider({ children }: { children: React.ReactNode }) {
         const groqKey =
           typeof parsed.groqApiKey === "string" ? parsed.groqApiKey : "";
 
-        // Si un utilisateur existant avait déjà une clé Gemini sans préférence sauvegardée
-        // et sans clé Groq, on garde "gemini" par défaut jusqu'à ce qu'il ajoute Groq.
-        const resolvedProvider: AiProvider =
-          parsed.provider === "groq" || parsed.provider === "gemini"
-            ? parsed.provider
-            : groqKey.trim()
-            ? "groq"
-            : geminiKey.trim()
-            ? "gemini"
-            : "groq";
+        // Priorité par défaut à Google Gemini si renseigné, sinon Groq
+        const resolvedProvider: AiProvider = geminiKey.trim()
+          ? "gemini"
+          : groqKey.trim()
+          ? "groq"
+          : "gemini";
 
         setSettings({
           provider: resolvedProvider,
@@ -317,14 +313,12 @@ export function GeminiProvider({ children }: { children: React.ReactNode }) {
   const isGeminiConfigured = Boolean(settings.apiKey.trim());
   const isGroqConfigured = Boolean(settings.groqApiKey.trim());
   const isConfigured = isGroqConfigured || isGeminiConfigured;
-  const effectiveProvider: AiProvider =
-    settings.provider === "groq"
-      ? isGroqConfigured || !isGeminiConfigured
-        ? "groq"
-        : "gemini"
-      : isGeminiConfigured || !isGroqConfigured
-      ? "gemini"
-      : "groq";
+  // Priorité stricte à Google Gemini si une clé Gemini est configurée ; bascule Groq sinon
+  const effectiveProvider: AiProvider = isGeminiConfigured
+    ? "gemini"
+    : isGroqConfigured
+    ? "groq"
+    : "gemini";
 
   const value = useMemo<GeminiContextValue>(
     () => ({

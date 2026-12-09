@@ -30,7 +30,6 @@ import { GEMINI_MODEL } from "@/lib/gemini/config";
 import {
   GROQ_CONSOLE_KEYS_URL,
   GROQ_PRIMARY_MODEL,
-  type AiProvider,
 } from "@/lib/ai/provider";
 import {
   GEMINI_MODELS,
@@ -107,8 +106,7 @@ export default function ParametresPage() {
     text: string;
   } | null>(null);
 
-  // État formulaire IA (Groq + Google Gemini)
-  const [selectedProvider, setSelectedProvider] = useState<AiProvider>("groq");
+  // État formulaire IA (Google Gemini prioritaire + Groq secours automatique)
   const [groqApiKeyInput, setGroqApiKeyInput] = useState("");
   const [showGroqKey, setShowGroqKey] = useState(false);
   const [testingGroq, setTestingGroq] = useState(false);
@@ -135,12 +133,11 @@ export default function ParametresPage() {
 
   useEffect(() => {
     if (hydrated) {
-      setSelectedProvider(settings.provider);
       setGroqApiKeyInput(settings.groqApiKey);
       setApiKeyInput(settings.apiKey);
       setSelectedModel(settings.model);
     }
-  }, [hydrated, settings.provider, settings.groqApiKey, settings.apiKey, settings.model]);
+  }, [hydrated, settings.groqApiKey, settings.apiKey, settings.model]);
 
   useEffect(() => {
     if (profile) {
@@ -331,7 +328,7 @@ export default function ParametresPage() {
     const trimmedGroq = groqApiKeyInput.trim();
 
     saveSettings({
-      provider: selectedProvider,
+      provider: "gemini",
       groqApiKey: trimmedGroq,
       groqLastVerifiedAt:
         trimmedGroq === settings.groqApiKey
@@ -344,9 +341,11 @@ export default function ParametresPage() {
     });
     setGeminiSavedMsg(
       trimmedGroq || trimmedGemini
-        ? `Préférences IA enregistrées localement (fournisseur par défaut : ${
-            selectedProvider === "groq" ? "Groq" : "Google Gemini"
-          }).`
+        ? trimmedGemini && trimmedGroq
+          ? "Clés IA enregistrées : Google Gemini prioritaire avec bascule automatique sur Groq en cas d'indisponibilité."
+          : trimmedGemini
+          ? "Clé Google Gemini enregistrée localement (ajoutez une clé Groq gratuite pour activer la bascule automatique)."
+          : "Clé Groq enregistrée localement (utilisée automatiquement tant qu'aucune clé Google Gemini n'est renseignée)."
         : "Préférences enregistrées (aucune clé API active)."
     );
   };
@@ -484,11 +483,11 @@ export default function ParametresPage() {
                       )}
                     />
                     {isGroqConfigured && isGeminiConfigured
-                      ? "Groq + Gemini actifs (bascule auto)"
-                      : isGroqConfigured
-                      ? "Groq configuré"
+                      ? "Gemini prioritaire · Groq en secours auto"
                       : isGeminiConfigured
                       ? "Gemini configuré"
+                      : isGroqConfigured
+                      ? "Groq actif (sans clé Gemini)"
                       : "Non configurée"}
                   </span>
                 )}
@@ -538,80 +537,41 @@ export default function ParametresPage() {
         )}
 
         <form onSubmit={handleSaveAiSettings} className="mt-6 space-y-6">
-          {/* Sélecteur de fournisseur IA par défaut */}
-          <div>
-            <span className="mb-2 block text-xs font-semibold text-[#0B1E36]">
-              Fournisseur IA par défaut
+          {/* Règle de priorité & bascule automatique IA */}
+          <div className="rounded-xl border border-[#00A3E0]/25 bg-[#EEF9FE]/60 p-4">
+            <span className="block text-xs font-bold text-[#0B1E36]">
+              Règle de priorité &amp; bascule automatique active
             </span>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedProvider("groq");
-                  setGeminiSavedMsg(null);
-                }}
-                className={cn(
-                  "rounded-xl border p-4 text-left transition-all",
-                  selectedProvider === "groq"
-                    ? "border-[#00A3E0] bg-[#EEF9FE]/80 ring-2 ring-[#00A3E0]/20"
-                    : "border-[#E2E8F0] bg-[#F8FAFC]/60 hover:border-[#CBD5E1] hover:bg-white"
-                )}
-              >
+            <div className="mt-2.5 grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="rounded-xl border border-[#00A3E0]/40 bg-white p-3.5 shadow-sm">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold text-[#0B1E36]">
-                    <Zap className="h-4 w-4 text-[#00A3E0]" />
-                    Groq
+                    <Sparkles className="h-4 w-4 text-[#00A3E0]" />
+                    1. Google Gemini
                   </span>
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                      selectedProvider === "groq"
-                        ? "bg-[#00A3E0] text-white"
-                        : "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                    )}
-                  >
-                    Recommandé — rapide et sans surcharge
+                  <span className="rounded-full bg-[#00A3E0] px-2 py-0.5 text-[10px] font-semibold text-white">
+                    Prioritaire par défaut
                   </span>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#64748B]">
-                  API gratuite sans carte bancaire (<code className="font-mono text-[11px]">{GROQ_PRIMARY_MODEL}</code>, secours{" "}
-                  <code className="font-mono text-[11px]">llama-3.3-70b-versatile</code>). Idéal pour éviter les erreurs de forte demande.
+                  Utilisé en priorité (<code className="font-mono text-[11px]">{GEMINI_MODEL}</code>) pour toutes les requêtes dès qu&apos;une clé Google Gemini est renseignée.
                 </p>
-              </button>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedProvider("gemini");
-                  setGeminiSavedMsg(null);
-                }}
-                className={cn(
-                  "rounded-xl border p-4 text-left transition-all",
-                  selectedProvider === "gemini"
-                    ? "border-[#00A3E0] bg-[#EEF9FE]/80 ring-2 ring-[#00A3E0]/20"
-                    : "border-[#E2E8F0] bg-[#F8FAFC]/60 hover:border-[#CBD5E1] hover:bg-white"
-                )}
-              >
+              <div className="rounded-xl border border-amber-300/80 bg-white p-3.5 shadow-sm">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 font-display text-sm font-bold text-[#0B1E36]">
-                    <Sparkles className="h-4 w-4 text-[#8B0E3E]" />
-                    Google Gemini
+                    <Zap className="h-4 w-4 text-amber-600" />
+                    2. Groq
                   </span>
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 text-[10px] font-semibold",
-                      selectedProvider === "gemini"
-                        ? "bg-[#00A3E0] text-white"
-                        : "bg-white text-[#64748B] border border-[#E2E8F0]"
-                    )}
-                  >
-                    Longs PDF &amp; secours auto
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                    Bascule automatique
                   </span>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-[#64748B]">
-                  Google AI Studio (<code className="font-mono text-[11px]">{GEMINI_MODEL}</code>). Automatiquement privilégié pour l&apos;import de très longs PDF s&apos;il est configuré.
+                  Prend automatiquement le relais (<code className="font-mono text-[11px]">{GROQ_PRIMARY_MODEL}</code> / <code className="font-mono text-[11px]">llama-3.3-70b-versatile</code>) si Gemini est absent, saturé (503 / 429) ou en erreur, avec annotation explicite du motif.
                 </p>
-              </button>
+              </div>
             </div>
           </div>
 

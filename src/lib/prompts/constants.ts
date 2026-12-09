@@ -211,6 +211,8 @@ export async function runAiPromptTest(params: {
       provider: res.provider,
       providerLabel: res.providerLabel,
       modelUsed: res.modelUsed,
+      fallbackUsed: res.fallbackUsed,
+      fallbackReason: res.fallbackReason,
       failoverFrom: res.failoverFrom,
       truncatedForGroq: res.truncatedForGroq,
     },
