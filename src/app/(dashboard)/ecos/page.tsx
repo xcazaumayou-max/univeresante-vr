@@ -56,6 +56,11 @@ import {
 } from "@/components/ecos/StecosGeneratorForm";
 import { StecosStationEditor } from "@/components/ecos/StecosStationEditor";
 import {
+  ScenarioAssignModal,
+  type AssignModalTarget,
+} from "@/components/assignments/ScenarioAssignModal";
+import { useScenarioAssignments } from "@/lib/assignments/useScenarioAssignments";
+import {
   generateStecosStationWithGemini,
   stecosStationToDbPayload,
   type StecosStation,
@@ -65,10 +70,34 @@ import { cn } from "@/lib/utils";
 type EcosWorkspaceTab = "import" | "generate";
 
 export default function EcosPage() {
-  const { user, profile, isAdmin, supabaseConfigured, isPreviewMode } =
-    useAuth();
+  const {
+    user,
+    profile,
+    isAdmin,
+    isSuperAdmin,
+    supabaseConfigured,
+    isPreviewMode,
+  } = useAuth();
   const { settings: geminiSettings, isConfigured: isGeminiConfigured } =
     useGeminiSettings();
+
+  // Attributions de stations ECOS (comptes inscrits + personnes externes)
+  const {
+    assignmentsByScenarioId: assignmentsByCaseId,
+    myAssignedScenarioIds: myAssignedCaseIds,
+    assignRegisteredUser,
+    assignExternalName,
+    removeAssignment,
+  } = useScenarioAssignments({
+    scenarioType: "ecos_case",
+    supabaseConfigured,
+    isPreviewMode,
+    currentUserId: user?.id ?? null,
+    canAssign: isSuperAdmin,
+  });
+  const [assignTarget, setAssignTarget] = useState<AssignModalTarget | null>(
+    null
+  );
 
   // Sous-onglet actif dans Base ECOS & Analyse (Importer/Analyser vs Générer une station IA)
   const [workspaceTab, setWorkspaceTab] = useState<EcosWorkspaceTab>("import");
@@ -1214,6 +1243,19 @@ export default function EcosPage() {
         loading={loadingCases}
         readOnly={!isAdmin}
         getCreatorName={getCreatorName}
+        assignmentsByCaseId={assignmentsByCaseId}
+        myAssignedCaseIds={myAssignedCaseIds}
+        profilesById={profilesById}
+        currentUserId={user?.id ?? null}
+        canAssign={isSuperAdmin}
+        onOpenAssign={(c) =>
+          setAssignTarget({
+            scenarioId: c.id,
+            scenarioType: "ecos_case",
+            code: c.sdd_codes?.[0],
+            title: c.title,
+          })
+        }
         onOpenCase={(draft) => {
           setWorkspaceTab("import");
           setDrafts([draft]);
@@ -1228,6 +1270,24 @@ export default function EcosPage() {
           if (isAdmin) setDeleteTarget(c);
         }}
       />
+
+      {/* Modale d'attribution de station ECOS (Super-Admin exclusif) */}
+      {isSuperAdmin && (
+        <ScenarioAssignModal
+          target={assignTarget}
+          assignments={
+            assignTarget
+              ? assignmentsByCaseId[assignTarget.scenarioId] ?? []
+              : []
+          }
+          profiles={Object.values(profilesById)}
+          profilesById={profilesById}
+          onClose={() => setAssignTarget(null)}
+          onAssignRegisteredUser={assignRegisteredUser}
+          onAssignExternalName={assignExternalName}
+          onRemoveAssignment={removeAssignment}
+        />
+      )}
 
       {/* Dialog de confirmation de suppression (Admin uniquement) */}
       {isAdmin && deleteTarget && (

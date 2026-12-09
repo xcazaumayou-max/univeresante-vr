@@ -11,20 +11,29 @@ import {
   Hash,
   Search,
   Trash2,
+  UserCheck,
 } from "lucide-react";
 import {
   ECOS_COMPETENCES,
   type EcosCase,
   type EcosCompetence,
+  type ScenarioAssignment,
 } from "@/types/database";
 import {
   computeGridTotalPoints,
   dbCaseToEcosDraft,
   type StructuredEcosDraft,
 } from "@/lib/ecos/types";
-import { normalizeSearchText } from "@/lib/vr-production/sdd-referentiel";
+import {
+  normalizeSearchText,
+  type ProfileSummary,
+} from "@/lib/vr-production/sdd-referentiel";
 import { MEDICAL_SPECIALTIES } from "@/lib/vr-production/constants";
-import { getInitials } from "@/lib/utils";
+import {
+  AssignmentBadges,
+  resolveAssignmentLabel,
+} from "@/components/assignments/AssignmentBadges";
+import { cn, getInitials } from "@/lib/utils";
 
 interface EcosCasesLibraryProps {
   cases: EcosCase[];
@@ -33,6 +42,12 @@ interface EcosCasesLibraryProps {
   getCreatorName: (c: EcosCase) => string;
   onOpenCase: (draft: StructuredEcosDraft) => void;
   onDeleteCase: (c: EcosCase) => void;
+  assignmentsByCaseId?: Record<string, ScenarioAssignment[]>;
+  myAssignedCaseIds?: Set<string>;
+  profilesById?: Record<string, ProfileSummary>;
+  currentUserId?: string | null;
+  canAssign?: boolean;
+  onOpenAssign?: (c: EcosCase) => void;
 }
 
 const DIFFICULTY_BADGE: Record<
@@ -60,6 +75,12 @@ export function EcosCasesLibrary({
   getCreatorName,
   onOpenCase,
   onDeleteCase,
+  assignmentsByCaseId = {},
+  myAssignedCaseIds,
+  profilesById = {},
+  currentUserId = null,
+  canAssign = false,
+  onOpenAssign,
 }: EcosCasesLibraryProps) {
   const [textQuery, setTextQuery] = useState("");
   const [sddFilter, setSddFilter] = useState("");
@@ -67,6 +88,7 @@ export function EcosCasesLibrary({
   const [competenceFilter, setCompetenceFilter] = useState<
     "all" | EcosCompetence
   >("all");
+  const [onlyMyAssigned, setOnlyMyAssigned] = useState(false);
 
   const parsedCases = useMemo(
     () =>
@@ -91,6 +113,9 @@ export function EcosCasesLibrary({
     const sddDigits = sddFilter.replace(/\D/g, "");
 
     return parsedCases.filter(({ raw, draft }) => {
+      if (onlyMyAssigned && !myAssignedCaseIds?.has(raw.id)) {
+        return false;
+      }
       if (specialtyFilter !== "all" && draft.specialty !== specialtyFilter) {
         return false;
       }
@@ -113,6 +138,9 @@ export function EcosCasesLibrary({
       }
 
       if (normText) {
+        const assignedLabels = (assignmentsByCaseId[raw.id] ?? []).map(
+          (a) => resolveAssignmentLabel(a, profilesById).label
+        );
         const haystack = normalizeSearchText(
           [
             draft.title,
@@ -121,6 +149,7 @@ export function EcosCasesLibrary({
             draft.specialty,
             ...draft.competences,
             ...draft.tags,
+            ...assignedLabels,
             draft.candidate_brief.context,
             draft.candidate_brief.mission,
             getCreatorName(raw),
@@ -133,24 +162,30 @@ export function EcosCasesLibrary({
     });
   }, [
     parsedCases,
+    onlyMyAssigned,
+    myAssignedCaseIds,
     specialtyFilter,
     competenceFilter,
     sddFilter,
     textQuery,
     getCreatorName,
+    assignmentsByCaseId,
+    profilesById,
   ]);
 
   const hasFilters =
     Boolean(textQuery.trim()) ||
     Boolean(sddFilter.trim()) ||
     specialtyFilter !== "all" ||
-    competenceFilter !== "all";
+    competenceFilter !== "all" ||
+    onlyMyAssigned;
 
   const resetFilters = () => {
     setTextQuery("");
     setSddFilter("");
     setSpecialtyFilter("all");
     setCompetenceFilter("all");
+    setOnlyMyAssigned(false);
   };
 
   return (
@@ -169,6 +204,32 @@ export function EcosCasesLibrary({
                 : "Consultez, filtrez, rééditez ou imprimez vos stations ECOS analysées."}
             </p>
           </div>
+
+          {currentUserId && (
+            <button
+              type="button"
+              onClick={() => setOnlyMyAssigned((prev) => !prev)}
+              className={cn(
+                "inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                onlyMyAssigned
+                  ? "bg-gradient-to-r from-[#00A3E0] to-[#0284C7] text-white shadow-sm"
+                  : "bg-[#EEF9FE] text-[#0369A1] ring-1 ring-[#00A3E0]/35 hover:bg-[#DCF3FD]"
+              )}
+            >
+              <UserCheck className="h-3.5 w-3.5" />
+              <span>Mes scénarios attribués</span>
+              <span
+                className={cn(
+                  "rounded-full px-1.5 text-[10px]",
+                  onlyMyAssigned
+                    ? "bg-white/25 text-white"
+                    : "bg-white text-[#0369A1]"
+                )}
+              >
+                {myAssignedCaseIds?.size ?? 0}
+              </span>
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
@@ -350,6 +411,24 @@ export function EcosCasesLibrary({
                         +{draft.competences.length - 3}
                       </span>
                     )}
+                  </div>
+
+                  {/* Personnes attribuées + bouton Super-Admin "Attribuer…" */}
+                  <div
+                    className="mt-3"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <AssignmentBadges
+                      assignments={assignmentsByCaseId[raw.id] ?? []}
+                      profilesById={profilesById}
+                      currentUserId={currentUserId}
+                      canAssign={canAssign}
+                      onOpenAssign={
+                        onOpenAssign ? () => onOpenAssign(raw) : undefined
+                      }
+                      maxVisible={3}
+                      compact
+                    />
                   </div>
                 </div>
 

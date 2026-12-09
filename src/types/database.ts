@@ -428,6 +428,18 @@ export interface DocFile {
   created_at: string;
 }
 
+export type ScenarioAssignmentType = "vr_sdd" | "ecos_case";
+
+export interface ScenarioAssignment {
+  id: string;
+  scenario_id: string;
+  scenario_type: ScenarioAssignmentType;
+  user_id: string | null;
+  external_name: string | null;
+  assigned_by: string | null;
+  assigned_at: string;
+}
+
 export const USER_ROLE_LABELS: Record<UserRole, string> = {
   lecteur: "Lecteur (Lecture seule)",
   editeur: "Éditeur pédagogique (Édition complète)",

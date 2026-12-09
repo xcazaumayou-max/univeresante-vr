@@ -26,8 +26,11 @@ import {
   getSddFamilyByNumber,
   type EcosCase,
   type EcosSdd,
+  type ScenarioAssignment,
   type VrStatus,
 } from "@/types/database";
+import type { ProfileSummary } from "@/lib/vr-production/sdd-referentiel";
+import { AssignmentBadges } from "@/components/assignments/AssignmentBadges";
 import {
   getVrFormatLabel,
   VR_PIPELINE_STAGES,
@@ -46,6 +49,11 @@ interface SddDetailDrawerProps {
   loadingCases: boolean;
   updatingStatus: boolean;
   readOnly?: boolean;
+  assignments?: ScenarioAssignment[];
+  profilesById?: Record<string, ProfileSummary>;
+  currentUserId?: string | null;
+  canAssign?: boolean;
+  onOpenAssign?: (item: EcosSdd) => void;
   onClose: () => void;
   onEdit: (item: EcosSdd) => void;
   onClaim: (item: EcosSdd) => void;
@@ -63,6 +71,11 @@ export function SddDetailDrawer({
   loadingCases,
   updatingStatus,
   readOnly = false,
+  assignments = [],
+  profilesById = {},
+  currentUserId = null,
+  canAssign = false,
+  onOpenAssign,
   onClose,
   onEdit,
   onClaim,
@@ -200,6 +213,21 @@ export function SddDetailDrawer({
 
         {/* Contenu défilant */}
         <div className="flex-1 overflow-y-auto px-6 py-6 space-y-6">
+          {/* Attributions du scénario (comptes inscrits & intervenants externes) */}
+          <section className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 space-y-2.5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#475569]">
+              Personnes attribuées à ce scénario
+            </h3>
+            <AssignmentBadges
+              assignments={assignments}
+              profilesById={profilesById}
+              currentUserId={currentUserId}
+              canAssign={canAssign}
+              onOpenAssign={onOpenAssign ? () => onOpenAssign(item) : undefined}
+              maxVisible={12}
+            />
+          </section>
+
           {/* Stepper interactif du pipeline VR */}
           <section className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
             <div className="flex items-center justify-between gap-2">

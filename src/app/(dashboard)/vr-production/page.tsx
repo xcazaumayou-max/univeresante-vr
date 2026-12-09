@@ -17,6 +17,7 @@ import {
   Sparkles,
   Table2,
   Trash2,
+  UserCheck,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -59,6 +60,12 @@ import {
   SddFormModal,
   type SddFormPayload,
 } from "@/components/vr-production/SddFormModal";
+import { resolveAssignmentLabel } from "@/components/assignments/AssignmentBadges";
+import {
+  ScenarioAssignModal,
+  type AssignModalTarget,
+} from "@/components/assignments/ScenarioAssignModal";
+import { useScenarioAssignments } from "@/lib/assignments/useScenarioAssignments";
 import { cn } from "@/lib/utils";
 
 type ViewMode = "table" | "kanban";
@@ -145,8 +152,27 @@ function buildPreviewSamples(): EcosSdd[] {
 }
 
 export default function VrProductionPage() {
-  const { user, profile, isAdmin, supabaseConfigured, isPreviewMode } =
+  const { user, profile, isAdmin, isSuperAdmin, supabaseConfigured, isPreviewMode } =
     useAuth();
+
+  // Attributions de scénarios VR (utilisateurs inscrits + intervenants externes)
+  const {
+    assignmentsByScenarioId,
+    myAssignedScenarioIds,
+    assignRegisteredUser,
+    assignExternalName,
+    removeAssignment,
+  } = useScenarioAssignments({
+    scenarioType: "vr_sdd",
+    supabaseConfigured,
+    isPreviewMode,
+    currentUserId: user?.id ?? null,
+    canAssign: isSuperAdmin,
+  });
+  const [onlyMyAssigned, setOnlyMyAssigned] = useState(false);
+  const [assignTarget, setAssignTarget] = useState<AssignModalTarget | null>(
+    null
+  );
 
   // Données principales
   const [items, setItems] = useState<EcosSdd[]>([]);
@@ -384,6 +410,7 @@ export default function VrProductionPage() {
     const codeQuery = sddCodeFilter.trim().toLowerCase();
 
     const filtered = items.filter((item) => {
+      if (onlyMyAssigned && !myAssignedScenarioIds.has(item.id)) return false;
       if (stageFilter !== "all" && item.vr_status !== stageFilter) return false;
       if (priorityFilter !== "all" && item.vr_priority !== priorityFilter)
         return false;
@@ -415,6 +442,9 @@ export default function VrProductionPage() {
 
       if (query) {
         const meta = item.metadata ?? {};
+        const assignedLabels = (assignmentsByScenarioId[item.id] ?? []).map(
+          (a) => resolveAssignmentLabel(a, profilesById).label
+        );
         const haystack = [
           item.code,
           String(item.sdd_number),
@@ -422,6 +452,7 @@ export default function VrProductionPage() {
           item.famille ?? "",
           ...getItemCompetences(item),
           getCreatorName(item),
+          ...assignedLabels,
           item.vr_environment ?? "",
           item.vr_scenario_summary ?? "",
           meta.pedagogical_objective ?? "",
@@ -466,6 +497,10 @@ export default function VrProductionPage() {
     sortField,
     sortDirection,
     getCreatorName,
+    onlyMyAssigned,
+    myAssignedScenarioIds,
+    assignmentsByScenarioId,
+    profilesById,
   ]);
 
   // KPI globaux
@@ -521,7 +556,8 @@ export default function VrProductionPage() {
     familleFilter !== "all" ||
     competenceFilter !== "all" ||
     priorityFilter !== "all" ||
-    stageFilter !== "all";
+    stageFilter !== "all" ||
+    onlyMyAssigned;
 
   const resetFilters = () => {
     setSearchQuery("");
@@ -531,6 +567,7 @@ export default function VrProductionPage() {
     setCompetenceFilter("all");
     setPriorityFilter("all");
     setStageFilter("all");
+    setOnlyMyAssigned(false);
   };
 
   const handleToggleSort = (field: SortField) => {
@@ -1185,9 +1222,35 @@ export default function VrProductionPage() {
 
       {/* Barre de filtres + sélecteur de vue Tableau / Kanban */}
       <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-5 shadow-card space-y-4">
-        {/* Pilules d'étapes du pipeline VR */}
+        {/* Pilules d'étapes du pipeline VR + Filtre rapide Mes scénarios attribués */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
+            {user && (
+              <button
+                type="button"
+                onClick={() => setOnlyMyAssigned((prev) => !prev)}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition",
+                  onlyMyAssigned
+                    ? "bg-gradient-to-r from-[#00A3E0] to-[#0284C7] text-white shadow-sm"
+                    : "bg-[#EEF9FE] text-[#0369A1] ring-1 ring-[#00A3E0]/35 hover:bg-[#DCF3FD]"
+                )}
+              >
+                <UserCheck className="h-3.5 w-3.5" />
+                <span>Mes scénarios attribués</span>
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 text-[10px]",
+                    onlyMyAssigned
+                      ? "bg-white/25 text-white"
+                      : "bg-white text-[#0369A1]"
+                  )}
+                >
+                  {myAssignedScenarioIds.size}
+                </span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setStageFilter("all")}
@@ -1490,6 +1553,18 @@ export default function VrProductionPage() {
           }
           updatingId={updatingId}
           readOnly={!isAdmin}
+          assignmentsByScenarioId={assignmentsByScenarioId}
+          profilesById={profilesById}
+          currentUserId={user?.id ?? null}
+          canAssign={isSuperAdmin}
+          onOpenAssign={(item) =>
+            setAssignTarget({
+              scenarioId: item.id,
+              scenarioType: "vr_sdd",
+              code: item.code,
+              title: item.title,
+            })
+          }
         />
       ) : (
         <VrKanbanBoard
@@ -1508,6 +1583,18 @@ export default function VrProductionPage() {
           }
           updatingId={updatingId}
           readOnly={!isAdmin}
+          assignmentsByScenarioId={assignmentsByScenarioId}
+          profilesById={profilesById}
+          currentUserId={user?.id ?? null}
+          canAssign={isSuperAdmin}
+          onOpenAssign={(item) =>
+            setAssignTarget({
+              scenarioId: item.id,
+              scenarioType: "vr_sdd",
+              code: item.code,
+              title: item.title,
+            })
+          }
         />
       )}
 
@@ -1518,6 +1605,20 @@ export default function VrProductionPage() {
         linkedCases={selectedItem ? linkedCasesBySddId[selectedItem.id] ?? [] : []}
         loadingCases={loading}
         updatingStatus={Boolean(selectedItem && updatingId === selectedItem.id)}
+        assignments={
+          selectedItem ? assignmentsByScenarioId[selectedItem.id] ?? [] : []
+        }
+        profilesById={profilesById}
+        currentUserId={user?.id ?? null}
+        canAssign={isSuperAdmin}
+        onOpenAssign={(item) =>
+          setAssignTarget({
+            scenarioId: item.id,
+            scenarioType: "vr_sdd",
+            code: item.code,
+            title: item.title,
+          })
+        }
         readOnly={!isAdmin}
         onClose={() => setSelectedId(null)}
         onEdit={(item) => {
@@ -1544,6 +1645,24 @@ export default function VrProductionPage() {
             setEditingItem(null);
           }}
           onSubmit={handleSaveScenario}
+        />
+      )}
+
+      {/* Modale d'attribution de scénario (Super-Admin exclusif) */}
+      {isSuperAdmin && (
+        <ScenarioAssignModal
+          target={assignTarget}
+          assignments={
+            assignTarget
+              ? assignmentsByScenarioId[assignTarget.scenarioId] ?? []
+              : []
+          }
+          profiles={Object.values(profilesById)}
+          profilesById={profilesById}
+          onClose={() => setAssignTarget(null)}
+          onAssignRegisteredUser={assignRegisteredUser}
+          onAssignExternalName={assignExternalName}
+          onRemoveAssignment={removeAssignment}
         />
       )}
 

@@ -13,8 +13,11 @@ import {
 import {
   getItemCompetences,
   type EcosSdd,
+  type ScenarioAssignment,
   type VrStatus,
 } from "@/types/database";
+import type { ProfileSummary } from "@/lib/vr-production/sdd-referentiel";
+import { AssignmentBadges } from "@/components/assignments/AssignmentBadges";
 import { VR_PIPELINE_STAGES } from "@/lib/vr-production/constants";
 import { VrPriorityBadge } from "@/components/vr-production/VrStatusBadge";
 import { cn, getInitials } from "@/lib/utils";
@@ -29,6 +32,11 @@ interface VrKanbanBoardProps {
   onMoveStage: (item: EcosSdd, nextStatus: Exclude<VrStatus, "archive">) => void;
   updatingId: string | null;
   readOnly?: boolean;
+  assignmentsByScenarioId?: Record<string, ScenarioAssignment[]>;
+  profilesById?: Record<string, ProfileSummary>;
+  currentUserId?: string | null;
+  canAssign?: boolean;
+  onOpenAssign?: (item: EcosSdd) => void;
 }
 
 export function VrKanbanBoard({
@@ -41,6 +49,11 @@ export function VrKanbanBoard({
   onMoveStage,
   updatingId,
   readOnly = false,
+  assignmentsByScenarioId = {},
+  profilesById = {},
+  currentUserId = null,
+  canAssign = false,
+  onOpenAssign,
 }: VrKanbanBoardProps) {
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<string | null>(null);
@@ -267,6 +280,26 @@ export function VrKanbanBoard({
                               </span>
                             </div>
                           )}
+
+                          {/* Badges des personnes attribuées + bouton Super-Admin "Attribuer…" */}
+                          <div
+                            className="mt-2.5"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <AssignmentBadges
+                              assignments={assignmentsByScenarioId[item.id] ?? []}
+                              profilesById={profilesById}
+                              currentUserId={currentUserId}
+                              canAssign={canAssign}
+                              onOpenAssign={
+                                onOpenAssign
+                                  ? () => onOpenAssign(item)
+                                  : undefined
+                              }
+                              maxVisible={2}
+                              compact
+                            />
+                          </div>
 
                           {/* Étape 0 : Bouton rapide "Prendre en charge" (Admin) / Étapes 1-5 : Avatar & nom du créateur */}
                           {isUnassignedColumn ? (

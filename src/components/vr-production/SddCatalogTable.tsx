@@ -14,8 +14,11 @@ import {
 import {
   getItemCompetences,
   type EcosSdd,
+  type ScenarioAssignment,
   type VrStatus,
 } from "@/types/database";
+import type { ProfileSummary } from "@/lib/vr-production/sdd-referentiel";
+import { AssignmentBadges } from "@/components/assignments/AssignmentBadges";
 import { VR_PIPELINE_STAGES } from "@/lib/vr-production/constants";
 import {
   VrPriorityBadge,
@@ -46,6 +49,11 @@ interface SddCatalogTableProps {
   onQuickStatusChange: (item: EcosSdd, nextStatus: Exclude<VrStatus, "archive">) => void;
   updatingId: string | null;
   readOnly?: boolean;
+  assignmentsByScenarioId?: Record<string, ScenarioAssignment[]>;
+  profilesById?: Record<string, ProfileSummary>;
+  currentUserId?: string | null;
+  canAssign?: boolean;
+  onOpenAssign?: (item: EcosSdd) => void;
 }
 
 export function SddCatalogTable({
@@ -62,6 +70,11 @@ export function SddCatalogTable({
   onQuickStatusChange,
   updatingId,
   readOnly = false,
+  assignmentsByScenarioId = {},
+  profilesById = {},
+  currentUserId = null,
+  canAssign = false,
+  onOpenAssign,
 }: SddCatalogTableProps) {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(25);
@@ -126,8 +139,8 @@ export function SddCatalogTable({
               <th className="px-4 py-3.5 w-[225px]">
                 {renderSortButton("vr_status", "Étape Pipeline VR")}
               </th>
-              <th className="px-4 py-3.5 w-[170px]">
-                {renderSortButton("creator", "Créateur")}
+              <th className="px-4 py-3.5 w-[215px]">
+                {renderSortButton("creator", "Attributions & Créateur")}
               </th>
               <th className="px-4 py-3.5 w-[110px] text-right">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
@@ -284,41 +297,44 @@ export function SddCatalogTable({
                     </div>
                   </td>
 
-                  {/* Créateur */}
+                  {/* Attributions & Créateur */}
                   <td
-                    className="px-4 py-3.5 align-top"
+                    className="px-4 py-3.5 align-top space-y-2"
                     onClick={(e) => e.stopPropagation()}
                   >
+                    <AssignmentBadges
+                      assignments={assignmentsByScenarioId[item.id] ?? []}
+                      profilesById={profilesById}
+                      currentUserId={currentUserId}
+                      canAssign={canAssign}
+                      onOpenAssign={
+                        onOpenAssign ? () => onOpenAssign(item) : undefined
+                      }
+                      compact
+                    />
+
                     {item.vr_status === "non_selectionne" ? (
-                      readOnly ? (
-                        <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-500">
-                          À pourvoir
-                        </span>
-                      ) : (
+                      !readOnly && (
                         <button
                           type="button"
                           disabled={isUpdating}
                           onClick={() => onClaim(item)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-2.5 py-1 text-[10px] font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
                         >
-                          <UserPlus className="h-3.5 w-3.5" />
+                          <UserPlus className="h-3 w-3" />
                           M&apos;attribuer
                         </button>
                       )
                     ) : (
-                      <div className="flex items-center gap-2">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0B1E36] to-[#00A3E0] text-[10px] font-bold text-white shadow-sm">
+                      <div className="flex items-center gap-1.5 pt-0.5">
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0B1E36] to-[#00A3E0] text-[9px] font-bold text-white">
                           {getInitials(creatorName)}
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold text-[#0B1E36]">
+                          <p className="truncate text-[11px] font-medium text-[#475569]">
                             {creatorName}
+                            {createdLabel ? ` · ${createdLabel}` : ""}
                           </p>
-                          {createdLabel && (
-                            <p className="text-[10px] text-[#64748B]">
-                              Le {createdLabel}
-                            </p>
-                          )}
                         </div>
                       </div>
                     )}
