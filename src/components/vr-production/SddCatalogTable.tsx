@@ -25,7 +25,6 @@ import {
   VrStageProgressBar,
   VrStatusBadge,
 } from "@/components/vr-production/VrStatusBadge";
-import { getInitials } from "@/lib/utils";
 
 export type SortField =
   | "sdd_number"
@@ -59,7 +58,6 @@ interface SddCatalogTableProps {
 export function SddCatalogTable({
   items,
   linkedEcosCountBySdd,
-  getCreatorName,
   sortField,
   sortDirection,
   onToggleSort,
@@ -140,7 +138,9 @@ export function SddCatalogTable({
                 {renderSortButton("vr_status", "Étape Pipeline VR")}
               </th>
               <th className="px-4 py-3.5 w-[215px]">
-                {renderSortButton("creator", "Attributions & Créateur")}
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                  Attributions
+                </span>
               </th>
               <th className="px-4 py-3.5 w-[110px] text-right">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
@@ -154,12 +154,6 @@ export function SddCatalogTable({
             {paginatedItems.map((item) => {
               const linkedCount = linkedEcosCountBySdd[item.id] ?? 0;
               const isUpdating = updatingId === item.id;
-              const creatorName = getCreatorName(item);
-              const createdLabel = item.created_at
-                ? new Intl.DateTimeFormat("fr-FR", {
-                    dateStyle: "short",
-                  }).format(new Date(item.created_at))
-                : "";
 
               return (
                 <tr
@@ -297,7 +291,7 @@ export function SddCatalogTable({
                     </div>
                   </td>
 
-                  {/* Attributions & Créateur */}
+                  {/* Attributions (personnes assignées uniquement, sans mention d'auteur) */}
                   <td
                     className="px-4 py-3.5 align-top space-y-2"
                     onClick={(e) => e.stopPropagation()}
@@ -313,30 +307,16 @@ export function SddCatalogTable({
                       compact
                     />
 
-                    {item.vr_status === "non_selectionne" ? (
-                      !readOnly && (
-                        <button
-                          type="button"
-                          disabled={isUpdating}
-                          onClick={() => onClaim(item)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-2.5 py-1 text-[10px] font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
-                        >
-                          <UserPlus className="h-3 w-3" />
-                          M&apos;attribuer
-                        </button>
-                      )
-                    ) : (
-                      <div className="flex items-center gap-1.5 pt-0.5">
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0B1E36] to-[#00A3E0] text-[9px] font-bold text-white">
-                          {getInitials(creatorName)}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="truncate text-[11px] font-medium text-[#475569]">
-                            {creatorName}
-                            {createdLabel ? ` · ${createdLabel}` : ""}
-                          </p>
-                        </div>
-                      </div>
+                    {item.vr_status === "non_selectionne" && !readOnly && (
+                      <button
+                        type="button"
+                        disabled={isUpdating}
+                        onClick={() => onClaim(item)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-2.5 py-1 text-[10px] font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
+                      >
+                        <UserPlus className="h-3 w-3" />
+                        M&apos;attribuer
+                      </button>
                     )}
                   </td>
 

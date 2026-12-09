@@ -17,7 +17,6 @@ import {
   ListChecks,
   Stethoscope,
   Trash2,
-  UserCheck,
   UserPlus,
   X,
 } from "lucide-react";
@@ -40,7 +39,7 @@ import {
   VrPriorityBadge,
   VrStatusBadge,
 } from "@/components/vr-production/VrStatusBadge";
-import { cn, getInitials } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 interface SddDetailDrawerProps {
   item: EcosSdd | null;
@@ -66,7 +65,6 @@ interface SddDetailDrawerProps {
 
 export function SddDetailDrawer({
   item,
-  creatorName,
   linkedCases,
   loadingCases,
   updatingStatus,
@@ -159,44 +157,25 @@ export function SddDetailDrawer({
             </div>
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-              {isUnassigned ? (
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B]">
-                    <UserCheck className="h-3.5 w-3.5 text-[#94A3B8]" />
-                    Non attribué (À pourvoir)
-                  </span>
-                  {!readOnly && (
-                    <button
-                      type="button"
-                      disabled={updatingStatus}
-                      onClick={() => onClaim(item)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
-                    >
-                      <UserPlus className="h-3.5 w-3.5" />
-                      Prendre en charge
-                    </button>
-                  )}
-                </div>
+              {isUnassigned && !readOnly ? (
+                <button
+                  type="button"
+                  disabled={updatingStatus}
+                  onClick={() => onClaim(item)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Prendre en charge
+                </button>
               ) : (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#64748B]">
-                  <span className="inline-flex items-center gap-2">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#0B1E36] to-[#00A3E0] text-[10px] font-bold text-white shadow-sm">
-                      {getInitials(creatorName)}
-                    </span>
-                    <span>Créé par :</span>
-                    <strong className="font-semibold text-[#0B1E36]">
-                      {creatorName}
-                    </strong>
+                item.created_at && (
+                  <span className="text-xs text-[#64748B]">
+                    Ajouté le{" "}
+                    {new Intl.DateTimeFormat("fr-FR", {
+                      dateStyle: "medium",
+                    }).format(new Date(item.created_at))}
                   </span>
-                  {item.created_at && (
-                    <span>
-                      Ajouté le{" "}
-                      {new Intl.DateTimeFormat("fr-FR", {
-                        dateStyle: "medium",
-                      }).format(new Date(item.created_at))}
-                    </span>
-                  )}
-                </div>
+                )
               )}
             </div>
           </div>

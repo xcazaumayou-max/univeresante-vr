@@ -20,7 +20,7 @@ import type { ProfileSummary } from "@/lib/vr-production/sdd-referentiel";
 import { AssignmentBadges } from "@/components/assignments/AssignmentBadges";
 import { VR_PIPELINE_STAGES } from "@/lib/vr-production/constants";
 import { VrPriorityBadge } from "@/components/vr-production/VrStatusBadge";
-import { cn, getInitials } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 interface VrKanbanBoardProps {
   items: EcosSdd[];
@@ -42,7 +42,6 @@ interface VrKanbanBoardProps {
 export function VrKanbanBoard({
   items,
   linkedEcosCountBySdd,
-  getCreatorName,
   onSelect,
   onEdit,
   onClaim,
@@ -183,8 +182,6 @@ export function VrKanbanBoard({
                           : null;
                       const linkedCount = linkedEcosCountBySdd[item.id] ?? 0;
                       const isUpdating = updatingId === item.id;
-                      const creatorName = getCreatorName(item);
-                      const hasCreator = creatorName !== "Non renseigné";
 
                       return (
                         <article
@@ -301,44 +298,21 @@ export function VrKanbanBoard({
                             />
                           </div>
 
-                          {/* Étape 0 : Bouton rapide "Prendre en charge" (Admin) / Étapes 1-5 : Avatar & nom du créateur */}
-                          {isUnassignedColumn ? (
-                            !readOnly ? (
-                              <div
-                                className="mt-3"
-                                onClick={(e) => e.stopPropagation()}
+                          {/* Étape 0 : Bouton rapide "Prendre en charge" */}
+                          {isUnassignedColumn && !readOnly && (
+                            <div
+                              className="mt-2.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                disabled={isUpdating}
+                                onClick={() => onClaim(item)}
+                                className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
                               >
-                                <button
-                                  type="button"
-                                  disabled={isUpdating}
-                                  onClick={() => onClaim(item)}
-                                  className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-[#00A3E0] to-[#0284C7] px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:shadow-glow disabled:opacity-50"
-                                >
-                                  <UserPlus className="h-3.5 w-3.5" />
-                                  Prendre en charge
-                                </button>
-                              </div>
-                            ) : (
-                              <div className="mt-2.5 rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1.5 text-center text-[10px] font-medium text-[#64748B]">
-                                Non attribué
-                              </div>
-                            )
-                          ) : (
-                            <div className="mt-2.5 flex items-center gap-2 rounded-lg border border-[#E2E8F0]/80 bg-[#F8FAFC] px-2 py-1.5">
-                              <span
-                                title={creatorName}
-                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#0B1E36] to-[#00A3E0] text-[10px] font-bold text-white shadow-sm"
-                              >
-                                {hasCreator ? getInitials(creatorName) : "?"}
-                              </span>
-                              <div className="min-w-0 flex-1 leading-tight">
-                                <span className="block text-[9px] font-medium uppercase tracking-wider text-[#94A3B8]">
-                                  Créé par
-                                </span>
-                                <span className="block truncate text-[11px] font-semibold text-[#0B1E36]">
-                                  {creatorName}
-                                </span>
-                              </div>
+                                <UserPlus className="h-3.5 w-3.5" />
+                                Prendre en charge
+                              </button>
                             </div>
                           )}
 

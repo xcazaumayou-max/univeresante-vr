@@ -242,9 +242,11 @@ export function ScenarioAssignModal({
                         <UserCheck className="h-3.5 w-3.5 text-[#00A3E0]" />
                       )}
                       <span>{label}</span>
-                      <span className="text-[10px] font-normal opacity-75">
-                        ({isExternal ? "externe" : "inscrit"})
-                      </span>
+                      {isExternal && (
+                        <span className="rounded bg-amber-200/70 px-1 py-[1px] text-[9px] font-medium text-amber-900">
+                          Externe
+                        </span>
+                      )}
                       <button
                         type="button"
                         disabled={removing}

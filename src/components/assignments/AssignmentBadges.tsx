@@ -76,9 +76,9 @@ export function AssignmentBadges({
               return (
                 <span
                   key={assignment.id}
-                  title={`${label} — Intervenant externe (texte libre)`}
+                  title={`${label} (Externe)`}
                   className={cn(
-                    "inline-flex max-w-[165px] items-center gap-1 rounded-md border border-dashed border-amber-400/75 bg-amber-50/90 font-semibold text-amber-900",
+                    "inline-flex max-w-[200px] items-center gap-1 rounded-md border border-dashed border-amber-400/75 bg-amber-50/90 font-semibold text-amber-900",
                     compact
                       ? "px-1.5 py-0.5 text-[10px]"
                       : "px-2 py-0.5 text-[11px]"
@@ -86,6 +86,9 @@ export function AssignmentBadges({
                 >
                   <UserRound className="h-3 w-3 shrink-0 text-amber-600" />
                   <span className="truncate">{label}</span>
+                  <span className="shrink-0 rounded bg-amber-200/70 px-1 py-[1px] text-[9px] font-medium text-amber-900">
+                    Externe
+                  </span>
                 </span>
               );
             }
@@ -93,11 +96,7 @@ export function AssignmentBadges({
             return (
               <span
                 key={assignment.id}
-                title={
-                  isCurrentUser
-                    ? `${label} (Vous — compte inscrit)`
-                    : `${label}${subtitle ? ` (${subtitle})` : ""} — compte inscrit`
-                }
+                title={subtitle ? `${label} (${subtitle})` : label}
                 className={cn(
                   "inline-flex max-w-[165px] items-center gap-1 rounded-md font-semibold",
                   isCurrentUser
