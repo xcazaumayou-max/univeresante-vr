@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  CalendarCheck2,
   Check,
   Database,
   Info,
@@ -32,6 +33,8 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import {
   formatSddCode,
+  formatValidationDateFr,
+  getTodayIsoDate,
   MEDICAL_SPECIALTIES,
   VR_ENVIRONMENTS,
   VR_FORMATS,
@@ -61,6 +64,7 @@ export interface SddFormPayload {
   vr_scenario_summary: string | null;
   vr_build_url: string | null;
   target_release_date: string | null;
+  validation_date: string | null;
   metadata: EcosSddMetadata;
 }
 
@@ -113,6 +117,9 @@ export function SddFormModal({
   const [targetHeadset, setTargetHeadset] = useState("Meta Quest 3");
   const [estimatedDuration, setEstimatedDuration] = useState("8");
   const [targetReleaseDate, setTargetReleaseDate] = useState("");
+  const [validationDate, setValidationDate] = useState("");
+  const [keepValidationDateOnRevert, setKeepValidationDateOnRevert] =
+    useState(false);
   const [vrBuildUrl, setVrBuildUrl] = useState("");
   const [pedagogicalObjective, setPedagogicalObjective] = useState("");
   const [pitch, setPitch] = useState("");
@@ -447,6 +454,11 @@ export function SddFormModal({
         meta.estimated_duration_min ? String(meta.estimated_duration_min) : "8"
       );
       setTargetReleaseDate(editingItem.target_release_date ?? "");
+      setValidationDate(
+        editingItem.validation_date ??
+          (editingItem.vr_status === "publie" ? getTodayIsoDate() : "")
+      );
+      setKeepValidationDateOnRevert(false);
       setVrBuildUrl(editingItem.vr_build_url ?? "");
       setPedagogicalObjective(meta.pedagogical_objective ?? "");
       setPitch(editingItem.vr_scenario_summary ?? "");
@@ -466,6 +478,8 @@ export function SddFormModal({
       setTargetHeadset("Meta Quest 3");
       setEstimatedDuration("8");
       setTargetReleaseDate("");
+      setValidationDate("");
+      setKeepValidationDateOnRevert(false);
       setVrBuildUrl("");
       setPedagogicalObjective("");
       setPitch("");
@@ -742,6 +756,12 @@ export function SddFormModal({
       vr_scenario_summary: pitch.trim() || null,
       vr_build_url: vrBuildUrl.trim() || null,
       target_release_date: targetReleaseDate || null,
+      validation_date:
+        vrStatus === "publie"
+          ? validationDate.trim() || getTodayIsoDate()
+          : keepValidationDateOnRevert && validationDate.trim()
+          ? validationDate.trim()
+          : null,
       metadata: {
         ...(editingItem?.metadata ?? {}),
         competences: selectedCompetences,
@@ -1092,9 +1112,13 @@ export function SddFormModal({
               <select
                 id="vrStatus"
                 value={vrStatus}
-                onChange={(e) =>
-                  setVrStatus(e.target.value as Exclude<VrStatus, "archive">)
-                }
+                onChange={(e) => {
+                  const next = e.target.value as Exclude<VrStatus, "archive">;
+                  setVrStatus(next);
+                  if (next === "publie" && !validationDate) {
+                    setValidationDate(getTodayIsoDate());
+                  }
+                }}
                 className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm text-[#0B1E36] focus:border-[#00A3E0] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00A3E0]/20"
               >
                 {VR_PIPELINE_STAGES.map((stage) => (
@@ -1126,6 +1150,72 @@ export function SddFormModal({
               </select>
             </div>
           </div>
+
+          {/* Date de validation (affichée dès que le statut est « Validé / Casque ») */}
+          {vrStatus === "publie" ? (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="validationDate"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-900"
+                >
+                  <CalendarCheck2 className="h-4 w-4 text-emerald-600" />
+                  Date de validation du scénario
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setValidationDate(getTodayIsoDate())}
+                  className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-800 hover:underline"
+                >
+                  Aujourd&apos;hui ({formatValidationDateFr(getTodayIsoDate())})
+                </button>
+              </div>
+              <div className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                <input
+                  id="validationDate"
+                  type="date"
+                  value={validationDate}
+                  onChange={(e) => setValidationDate(e.target.value)}
+                  className="w-full sm:w-56 rounded-xl border border-emerald-300 bg-white px-3 py-2 text-sm font-medium text-[#0B1E36] focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                />
+                <p className="text-[11px] text-emerald-800/90">
+                  {validationDate ? (
+                    <>
+                      Affiché sur la fiche :{" "}
+                      <strong>
+                        Validé le {formatValidationDateFr(validationDate)}
+                      </strong>{" "}
+                      (modifiable librement, y compris pour une date antérieure).
+                    </>
+                  ) : (
+                    "Pré-remplie automatiquement avec la date du jour à l'enregistrement."
+                  )}
+                </p>
+              </div>
+            </div>
+          ) : (
+            editingItem?.vr_status === "publie" &&
+            Boolean(validationDate) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-900">
+                <span>
+                  Ce scénario quitte le statut <strong>Validé</strong> (ancienne
+                  date :{" "}
+                  <strong>{formatValidationDateFr(validationDate)}</strong>).
+                </span>
+                <label className="inline-flex cursor-pointer items-center gap-2 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={keepValidationDateOnRevert}
+                    onChange={(e) =>
+                      setKeepValidationDateOnRevert(e.target.checked)
+                    }
+                    className="h-3.5 w-3.5 rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                  />
+                  Conserver cette date en historique
+                </label>
+              </div>
+            )
+          )}
 
           {/* SÉLECTION MULTIPLE DES COMPÉTENCES (ECOS) + ANTI-DOUBLON DYNAMIQUE */}
           <div className="space-y-2.5">

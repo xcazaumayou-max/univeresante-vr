@@ -181,6 +181,7 @@ export interface EcosSdd {
   vr_scenario_summary: string | null;
   vr_build_url: string | null;
   target_release_date: string | null;
+  validation_date?: string | null;
   assigned_to: string | null;
   created_by: string | null;
   created_by_name?: string | null;

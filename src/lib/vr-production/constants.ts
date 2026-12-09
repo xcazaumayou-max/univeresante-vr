@@ -208,6 +208,49 @@ export function formatSddCode(num: number): string {
   return `SDD-${String(Math.floor(num)).padStart(3, "0")}`;
 }
 
+export function getTodayIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function formatValidationDateFr(isoDate?: string | null): string | null {
+  if (!isoDate) return null;
+  const trimmed = isoDate.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (!match) return trimmed;
+  const [, year, month, day] = match;
+  return `${day}/${month}/${year}`;
+}
+
+export const FRENCH_MONTHS = [
+  { value: "01", label: "Janvier" },
+  { value: "02", label: "Février" },
+  { value: "03", label: "Mars" },
+  { value: "04", label: "Avril" },
+  { value: "05", label: "Mai" },
+  { value: "06", label: "Juin" },
+  { value: "07", label: "Juillet" },
+  { value: "08", label: "Août" },
+  { value: "09", label: "Septembre" },
+  { value: "10", label: "Octobre" },
+  { value: "11", label: "Novembre" },
+  { value: "12", label: "Décembre" },
+] as const;
+
+export function getAcademicCampaignRange(
+  campaign: string
+): { from: string; to: string } | null {
+  const match = /^(\d{4})-(\d{4})$/.exec(campaign);
+  if (!match) return null;
+  return {
+    from: `${match[1]}-09-01`,
+    to: `${match[2]}-08-31`,
+  };
+}
+
 function escapeCsvCell(value: string | number | null | undefined): string {
   const str = String(value ?? "").replace(/\r?\n/g, " ");
   if (str.includes(";") || str.includes('"') || str.includes(",")) {
@@ -246,6 +289,7 @@ export function exportSddToCsv(
     "Pitch clinique",
     "Prérequis",
     "Date cible",
+    "Date de validation",
     "Lien build / ressource",
   ];
 
@@ -275,6 +319,7 @@ export function exportSddToCsv(
         row.vr_scenario_summary ?? "",
         meta.prerequisites ?? "",
         row.target_release_date ?? "",
+        formatValidationDateFr(row.validation_date) ?? "",
         row.vr_build_url ?? "",
       ]
         .map(escapeCsvCell)

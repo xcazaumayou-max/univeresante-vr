@@ -3,11 +3,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpDown,
+  CalendarCheck2,
   ChevronLeft,
   ChevronRight,
   Edit3,
   Eye,
   Glasses,
+  Pencil,
   Trash2,
   UserPlus,
 } from "lucide-react";
@@ -19,7 +21,10 @@ import {
 } from "@/types/database";
 import type { ProfileSummary } from "@/lib/vr-production/sdd-referentiel";
 import { AssignmentBadges } from "@/components/assignments/AssignmentBadges";
-import { VR_PIPELINE_STAGES } from "@/lib/vr-production/constants";
+import {
+  formatValidationDateFr,
+  VR_PIPELINE_STAGES,
+} from "@/lib/vr-production/constants";
 import {
   VrPriorityBadge,
   VrStageProgressBar,
@@ -31,6 +36,7 @@ export type SortField =
   | "title"
   | "vr_priority"
   | "vr_status"
+  | "validation_date"
   | "creator";
 export type SortDirection = "asc" | "desc";
 
@@ -46,6 +52,7 @@ interface SddCatalogTableProps {
   onClaim: (item: EcosSdd) => void;
   onDelete: (item: EcosSdd) => void;
   onQuickStatusChange: (item: EcosSdd, nextStatus: Exclude<VrStatus, "archive">) => void;
+  onEditValidationDate?: (item: EcosSdd) => void;
   updatingId: string | null;
   readOnly?: boolean;
   assignmentsByScenarioId?: Record<string, ScenarioAssignment[]>;
@@ -66,6 +73,7 @@ export function SddCatalogTable({
   onClaim,
   onDelete,
   onQuickStatusChange,
+  onEditValidationDate,
   updatingId,
   readOnly = false,
   assignmentsByScenarioId = {},
@@ -263,6 +271,36 @@ export function SddCatalogTable({
                       <div className="flex items-center gap-1.5">
                         <VrStatusBadge status={item.vr_status} compact />
                       </div>
+                      {item.vr_status === "publie" && (
+                        <div>
+                          {!readOnly && onEditValidationDate ? (
+                            <button
+                              type="button"
+                              disabled={isUpdating}
+                              onClick={() => onEditValidationDate(item)}
+                              title="Modifier la date de validation sans changer le statut"
+                              className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 transition hover:border-emerald-400 hover:bg-emerald-100 disabled:opacity-50"
+                            >
+                              <CalendarCheck2 className="h-3 w-3 shrink-0 text-emerald-600" />
+                              <span>
+                                {item.validation_date
+                                  ? `Validé le ${formatValidationDateFr(item.validation_date)}`
+                                  : "Définir date de validation"}
+                              </span>
+                              <Pencil className="h-2.5 w-2.5 shrink-0 opacity-65" />
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50/90 px-2 py-0.5 text-[11px] font-semibold text-emerald-800">
+                              <CalendarCheck2 className="h-3 w-3 shrink-0 text-emerald-600" />
+                              <span>
+                                {item.validation_date
+                                  ? `Validé le ${formatValidationDateFr(item.validation_date)}`
+                                  : "Date non renseignée"}
+                              </span>
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <VrStageProgressBar status={item.vr_status} />
                       {!readOnly && (
                         <select

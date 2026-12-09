@@ -5,6 +5,7 @@ import Link from "next/link";
 import {
   BookOpen,
   Calendar,
+  CalendarCheck2,
   Check,
   Clock,
   Cpu,
@@ -15,6 +16,7 @@ import {
   GraduationCap,
   Layers,
   ListChecks,
+  Pencil,
   Stethoscope,
   Trash2,
   UserPlus,
@@ -31,6 +33,7 @@ import {
 import type { ProfileSummary } from "@/lib/vr-production/sdd-referentiel";
 import { AssignmentBadges } from "@/components/assignments/AssignmentBadges";
 import {
+  formatValidationDateFr,
   getVrFormatLabel,
   VR_PIPELINE_STAGES,
   VR_STAGE_BY_ID,
@@ -61,6 +64,7 @@ interface SddDetailDrawerProps {
     item: EcosSdd,
     nextStatus: Exclude<VrStatus, "archive">
   ) => void;
+  onEditValidationDate?: (item: EcosSdd) => void;
 }
 
 export function SddDetailDrawer({
@@ -79,6 +83,7 @@ export function SddDetailDrawer({
   onClaim,
   onDelete,
   onChangeStatus,
+  onEditValidationDate,
 }: SddDetailDrawerProps) {
   useEffect(() => {
     if (!item) return;
@@ -124,6 +129,33 @@ export function SddDetailDrawer({
               </span>
               <VrPriorityBadge priority={item.vr_priority} />
               <VrStatusBadge status={item.vr_status} compact />
+              {item.vr_status === "publie" &&
+                (!readOnly && onEditValidationDate ? (
+                  <button
+                    type="button"
+                    disabled={updatingStatus}
+                    onClick={() => onEditValidationDate(item)}
+                    title="Modifier la date de validation sans changer le statut"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 transition hover:border-emerald-400 hover:bg-emerald-100 disabled:opacity-50"
+                  >
+                    <CalendarCheck2 className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>
+                      {item.validation_date
+                        ? `Validé le ${formatValidationDateFr(item.validation_date)}`
+                        : "Définir date de validation"}
+                    </span>
+                    <Pencil className="h-3 w-3 opacity-70" />
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
+                    <CalendarCheck2 className="h-3.5 w-3.5 text-emerald-600" />
+                    <span>
+                      {item.validation_date
+                        ? `Validé le ${formatValidationDateFr(item.validation_date)}`
+                        : "Date de validation non renseignée"}
+                    </span>
+                  </span>
+                ))}
             </div>
 
             <h2
@@ -377,6 +409,33 @@ export function SddDetailDrawer({
                   {formattedTargetDate}
                 </dd>
               </div>
+
+              {item.vr_status === "publie" && (
+                <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                  <div>
+                    <dt className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800">
+                      <CalendarCheck2 className="h-3.5 w-3.5 text-emerald-600" />
+                      Date de validation du scénario
+                    </dt>
+                    <dd className="mt-1 text-xs font-bold text-emerald-950">
+                      {item.validation_date
+                        ? `Validé le ${formatValidationDateFr(item.validation_date)}`
+                        : "Non renseignée"}
+                    </dd>
+                  </div>
+                  {!readOnly && onEditValidationDate && (
+                    <button
+                      type="button"
+                      disabled={updatingStatus}
+                      onClick={() => onEditValidationDate(item)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-800 shadow-sm transition hover:bg-emerald-100 disabled:opacity-50"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Modifier la date
+                    </button>
+                  )}
+                </div>
+              )}
             </dl>
 
             {item.vr_build_url && (

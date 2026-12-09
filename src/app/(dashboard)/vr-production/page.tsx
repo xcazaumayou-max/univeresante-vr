@@ -3,6 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  CalendarCheck2,
   CheckCircle2,
   Download,
   FilterX,
@@ -38,6 +41,9 @@ import {
 } from "@/types/database";
 import {
   exportSddToCsv,
+  formatValidationDateFr,
+  FRENCH_MONTHS,
+  getAcademicCampaignRange,
   MEDICAL_SPECIALTIES,
   PRIORITY_BY_ID,
   SAMPLE_SDD_SCENARIOS,
@@ -60,6 +66,10 @@ import {
   SddFormModal,
   type SddFormPayload,
 } from "@/components/vr-production/SddFormModal";
+import {
+  ValidationDateModal,
+  type ValidationDateModalTarget,
+} from "@/components/vr-production/ValidationDateModal";
 import { resolveAssignmentLabel } from "@/components/assignments/AssignmentBadges";
 import {
   ScenarioAssignModal,
@@ -80,6 +90,9 @@ function translatePostgresError(message: string): string {
   }
   if (lower.includes("ecos_sdd_vr_status_check")) {
     return "Pour enregistrer le statut « Non sélectionné », exécutez la migration SQL `supabase/migrations/005_vr_stage_non_selectionne.sql` dans Supabase.";
+  }
+  if (lower.includes("validation_date")) {
+    return "Pour enregistrer la date de validation, exécutez la migration SQL `supabase/migrations/017_scenario_validation_date.sql` dans Supabase.";
   }
   if (lower.includes("row-level security")) {
     return "Action refusée par les règles RLS Supabase. Vérifiez que vous êtes bien connecté.";
@@ -137,6 +150,7 @@ function buildPreviewSamples(): EcosSdd[] {
       famille: getSddFamilyByNumber(seed.sdd_number),
       competences: [seed.competence],
       id: `preview-sdd-${index + 1}`,
+      validation_date: seed.vr_status === "publie" ? "2026-12-01" : null,
       assigned_to: null,
       created_by: isUnassigned ? null : "preview-local-user",
       created_by_name: isUnassigned ? null : "Dr. Camille Laurent",
@@ -199,13 +213,21 @@ export default function VrProductionPage() {
   const [stageFilter, setStageFilter] = useState<
     "all" | Exclude<VrStatus, "archive">
   >("all");
+  const [valDateFrom, setValDateFrom] = useState("");
+  const [valDateTo, setValDateTo] = useState("");
+  const [valMonthFilter, setValMonthFilter] = useState<string>("all");
+  const [valYearFilter, setValYearFilter] = useState<string>("all");
+  const [valCampaignFilter, setValCampaignFilter] = useState<string>("all");
   const [sortField, setSortField] = useState<SortField>("sdd_number");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
 
-  // Interactions (Drawer, Modal, Delete, Toast)
+  // Interactions (Drawer, Modal, Delete, Validation Date, Toast)
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<EcosSdd | null>(null);
+  const [validationModalTarget, setValidationModalTarget] =
+    useState<ValidationDateModalTarget | null>(null);
+  const [savingValidationDate, setSavingValidationDate] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<EcosSdd | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -404,6 +426,74 @@ export default function VrProductionPage() {
     [profilesById]
   );
 
+  // Années et campagnes disponibles pour le filtre des scénarios validés
+  const { validationYearOptions, validationCampaignOptions } = useMemo(() => {
+    const currentYear = new Date().getFullYear();
+    const yearSet = new Set<number>([
+      currentYear - 1,
+      currentYear,
+      currentYear + 1,
+    ]);
+    const campaignSet = new Set<string>([
+      `${currentYear - 1}-${currentYear}`,
+      `${currentYear}-${currentYear + 1}`,
+      `${currentYear + 1}-${currentYear + 2}`,
+    ]);
+
+    items.forEach((item) => {
+      if (!item.validation_date) return;
+      const yearNum = Number.parseInt(item.validation_date.slice(0, 4), 10);
+      const monthNum = Number.parseInt(item.validation_date.slice(5, 7), 10);
+      if (Number.isFinite(yearNum)) {
+        yearSet.add(yearNum);
+        if (Number.isFinite(monthNum)) {
+          const startYear = monthNum >= 9 ? yearNum : yearNum - 1;
+          campaignSet.add(`${startYear}-${startYear + 1}`);
+        }
+      }
+    });
+
+    return {
+      validationYearOptions: Array.from(yearSet)
+        .sort((a, b) => b - a)
+        .map(String),
+      validationCampaignOptions: Array.from(campaignSet).sort((a, b) =>
+        b.localeCompare(a)
+      ),
+    };
+  }, [items]);
+
+  const hasActiveValidationDateFilters =
+    Boolean(valDateFrom) ||
+    Boolean(valDateTo) ||
+    valMonthFilter !== "all" ||
+    valYearFilter !== "all" ||
+    valCampaignFilter !== "all";
+
+  const resetValidationDateFilters = useCallback(() => {
+    setValDateFrom("");
+    setValDateTo("");
+    setValMonthFilter("all");
+    setValYearFilter("all");
+    setValCampaignFilter("all");
+  }, []);
+
+  const handleSelectStageFilter = useCallback(
+    (nextStage: "all" | Exclude<VrStatus, "archive">) => {
+      setStageFilter(nextStage);
+      if (nextStage === "publie") {
+        setSortField("validation_date");
+        setSortDirection("desc");
+      } else {
+        setSortField((prev) => (prev === "validation_date" ? "sdd_number" : prev));
+        setSortDirection((prev) =>
+          sortField === "validation_date" ? "asc" : prev
+        );
+      }
+    },
+    [sortField]
+  );
+
   // Filtrage et tri
   const filteredItems = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -412,6 +502,23 @@ export default function VrProductionPage() {
     const filtered = items.filter((item) => {
       if (onlyMyAssigned && !myAssignedScenarioIds.has(item.id)) return false;
       if (stageFilter !== "all" && item.vr_status !== stageFilter) return false;
+      if (stageFilter === "publie") {
+        const vDate = item.validation_date?.slice(0, 10) ?? "";
+        if (valDateFrom && (!vDate || vDate < valDateFrom)) return false;
+        if (valDateTo && (!vDate || vDate > valDateTo)) return false;
+        if (
+          valMonthFilter !== "all" &&
+          (!vDate || vDate.slice(5, 7) !== valMonthFilter)
+        ) {
+          return false;
+        }
+        if (
+          valYearFilter !== "all" &&
+          (!vDate || vDate.slice(0, 4) !== valYearFilter)
+        ) {
+          return false;
+        }
+      }
       if (priorityFilter !== "all" && item.vr_priority !== priorityFilter)
         return false;
       if (
@@ -480,6 +587,15 @@ export default function VrProductionPage() {
       } else if (sortField === "vr_status") {
         cmp =
           VR_STAGE_BY_ID[a.vr_status].step - VR_STAGE_BY_ID[b.vr_status].step;
+      } else if (sortField === "validation_date") {
+        const aDate = a.validation_date?.slice(0, 10) ?? "";
+        const bDate = b.validation_date?.slice(0, 10) ?? "";
+        // Place toujours les scénarios sans date renseignée en fin de liste
+        if (!aDate && !bDate) return a.sdd_number - b.sdd_number;
+        if (!aDate) return 1;
+        if (!bDate) return -1;
+        cmp = aDate.localeCompare(bDate);
+        if (cmp === 0) return a.sdd_number - b.sdd_number;
       } else if (sortField === "creator") {
         cmp = getCreatorName(a).localeCompare(getCreatorName(b), "fr");
       }
@@ -488,6 +604,10 @@ export default function VrProductionPage() {
   }, [
     items,
     stageFilter,
+    valDateFrom,
+    valDateTo,
+    valMonthFilter,
+    valYearFilter,
     priorityFilter,
     specialtyFilter,
     familleFilter,
@@ -557,6 +677,7 @@ export default function VrProductionPage() {
     competenceFilter !== "all" ||
     priorityFilter !== "all" ||
     stageFilter !== "all" ||
+    hasActiveValidationDateFilters ||
     onlyMyAssigned;
 
   const resetFilters = () => {
@@ -567,7 +688,12 @@ export default function VrProductionPage() {
     setCompetenceFilter("all");
     setPriorityFilter("all");
     setStageFilter("all");
+    resetValidationDateFilters();
     setOnlyMyAssigned(false);
+    if (sortField === "validation_date") {
+      setSortField("sdd_number");
+      setSortDirection("asc");
+    }
   };
 
   const handleToggleSort = (field: SortField) => {
@@ -575,7 +701,9 @@ export default function VrProductionPage() {
       setSortDirection((prev) => (prev === "asc" ? "desc" : "asc"));
     } else {
       setSortField(field);
-      setSortDirection(field === "vr_priority" ? "desc" : "asc");
+      setSortDirection(
+        field === "vr_priority" || field === "validation_date" ? "desc" : "asc"
+      );
     }
   };
 
@@ -677,6 +805,10 @@ export default function VrProductionPage() {
       }
       if (msg.includes("created_by_name")) {
         delete next.created_by_name;
+        changed = true;
+      }
+      if (msg.includes("validation_date")) {
+        delete next.validation_date;
         changed = true;
       }
       if (
@@ -788,12 +920,20 @@ export default function VrProductionPage() {
   // Changement d'étape rapide (Tableau, Kanban Drag&Drop, Bouton "Prendre en charge" ou Drawer)
   const handleChangeStage = async (
     item: EcosSdd,
-    nextStatus: Exclude<VrStatus, "archive">
+    nextStatus: Exclude<VrStatus, "archive">,
+    overrideValidationDate?: string | null
   ) => {
     if (!isAdmin || item.vr_status === nextStatus) return;
 
+    // Lors du passage au statut « Validé / Casque », ouvre le sélecteur de date (pré-rempli à aujourd'hui)
+    if (nextStatus === "publie" && overrideValidationDate === undefined) {
+      setValidationModalTarget({ item, mode: "transition" });
+      return;
+    }
+
     const previousSnapshot = {
       vr_status: item.vr_status,
+      validation_date: item.validation_date ?? null,
       created_by: item.created_by,
       created_by_name: item.created_by_name,
       metadata: item.metadata,
@@ -805,6 +945,15 @@ export default function VrProductionPage() {
         (!item.created_by && !item.created_by_name?.trim()));
 
     const isReturningToUnassigned = nextStatus === "non_selectionne";
+    const isLeavingValidated =
+      item.vr_status === "publie" && nextStatus !== "publie";
+
+    const nextValidationDate =
+      nextStatus === "publie"
+        ? overrideValidationDate ?? null
+        : isLeavingValidated
+        ? null
+        : item.validation_date ?? null;
 
     const nextCreatedBy = isReturningToUnassigned
       ? null
@@ -832,6 +981,7 @@ export default function VrProductionPage() {
           ? {
               ...row,
               vr_status: nextStatus,
+              validation_date: nextValidationDate,
               created_by: nextCreatedBy,
               created_by_name: nextCreatedByName,
               metadata: nextMetadata,
@@ -844,7 +994,9 @@ export default function VrProductionPage() {
       setUpdatingId(null);
       showToast(
         "success",
-        isClaimingFromUnassigned
+        nextStatus === "publie" && nextValidationDate
+          ? `${item.code} validé le ${formatValidationDateFr(nextValidationDate)}.`
+          : isClaimingFromUnassigned
           ? `${item.code} attribué à ${currentCreatorName} → « ${VR_STAGE_BY_ID[nextStatus].label} ».`
           : `${item.code} déplacé vers « ${VR_STAGE_BY_ID[nextStatus].label} ».`
       );
@@ -862,6 +1014,10 @@ export default function VrProductionPage() {
       metadata: nextMetadata,
     };
 
+    if (nextStatus === "publie" || isLeavingValidated) {
+      updateFields.validation_date = nextValidationDate;
+    }
+
     if (isClaimingFromUnassigned || isReturningToUnassigned) {
       updateFields.created_by = nextCreatedBy;
       updateFields.created_by_name = nextCreatedByName;
@@ -872,13 +1028,26 @@ export default function VrProductionPage() {
       .update(updateFields)
       .eq("id", item.id);
 
-    // Repli gracieux si `created_by_name` n'a pas encore été ajouté en base
-    if (
-      updateRes.error &&
-      updateRes.error.message.toLowerCase().includes("created_by_name")
-    ) {
+    let missingValidationDateColumn = false;
+
+    // Repli gracieux si `created_by_name` ou `validation_date` n'a pas encore été ajouté en base
+    for (let attempt = 0; attempt < 2 && updateRes.error; attempt++) {
+      const errMsg = updateRes.error.message.toLowerCase();
       const fallbackFields = { ...updateFields };
-      delete fallbackFields.created_by_name;
+      let removed = false;
+      if (errMsg.includes("created_by_name") && "created_by_name" in fallbackFields) {
+        delete fallbackFields.created_by_name;
+        removed = true;
+      }
+      if (errMsg.includes("validation_date") && "validation_date" in fallbackFields) {
+        delete fallbackFields.validation_date;
+        missingValidationDateColumn = true;
+        removed = true;
+      }
+      if (!removed) break;
+      Object.keys(updateFields).forEach((k) => {
+        if (!(k in fallbackFields)) delete updateFields[k];
+      });
       updateRes = await supabase
         .from("ecos_sdd")
         .update(fallbackFields)
@@ -898,12 +1067,100 @@ export default function VrProductionPage() {
       return;
     }
 
+    if (missingValidationDateColumn && nextStatus === "publie") {
+      showToast(
+        "error",
+        "Statut mis à jour, mais exécutez la migration SQL 017_scenario_validation_date.sql dans Supabase pour sauvegarder la date de validation."
+      );
+      return;
+    }
+
     showToast(
       "success",
-      isClaimingFromUnassigned
+      nextStatus === "publie" && nextValidationDate
+        ? `${item.code} validé le ${formatValidationDateFr(nextValidationDate)}`
+        : isClaimingFromUnassigned
         ? `${item.code} pris en charge par ${currentCreatorName} → ${VR_STAGE_BY_ID[nextStatus].label}`
         : `${item.code} → ${VR_STAGE_BY_ID[nextStatus].label}`
     );
+  };
+
+  // Modification directe de la date de validation sur un scénario déjà validé (sans changer le statut)
+  const handleUpdateValidationDate = async (
+    item: EcosSdd,
+    nextValidationDate: string | null
+  ) => {
+    if (!isAdmin) return;
+    const previousDate = item.validation_date ?? null;
+
+    setUpdatingId(item.id);
+    setItems((prev) =>
+      prev.map((row) =>
+        row.id === item.id
+          ? { ...row, validation_date: nextValidationDate }
+          : row
+      )
+    );
+
+    if (isPreviewMode || !supabaseConfigured) {
+      setUpdatingId(null);
+      showToast(
+        "success",
+        nextValidationDate
+          ? `${item.code} : date de validation mise à jour (${formatValidationDateFr(nextValidationDate)}).`
+          : `${item.code} : date de validation effacée.`
+      );
+      return;
+    }
+
+    const supabase = createClient();
+    if (!supabase) {
+      setUpdatingId(null);
+      return;
+    }
+
+    const { error } = await supabase
+      .from("ecos_sdd")
+      .update({ validation_date: nextValidationDate })
+      .eq("id", item.id);
+
+    setUpdatingId(null);
+
+    if (error) {
+      setItems((prev) =>
+        prev.map((row) =>
+          row.id === item.id ? { ...row, validation_date: previousDate } : row
+        )
+      );
+      showToast("error", translatePostgresError(error.message));
+      return;
+    }
+
+    showToast(
+      "success",
+      nextValidationDate
+        ? `${item.code} : Validé le ${formatValidationDateFr(nextValidationDate)}`
+        : `${item.code} : date de validation réinitialisée.`
+    );
+  };
+
+  const handleConfirmValidationDateModal = async (
+    item: EcosSdd,
+    nextValidationDate: string | null
+  ) => {
+    if (!validationModalTarget) return;
+    const currentMode = validationModalTarget.mode;
+    setSavingValidationDate(true);
+    try {
+      if (currentMode === "transition") {
+        await handleChangeStage(item, "publie", nextValidationDate);
+      } else {
+        await handleUpdateValidationDate(item, nextValidationDate);
+      }
+      setValidationModalTarget(null);
+    } finally {
+      setSavingValidationDate(false);
+    }
   };
 
   const handleClaimScenario = (item: EcosSdd) => {
@@ -1202,7 +1459,18 @@ export default function VrProductionPage() {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-5 shadow-card">
+        <button
+          type="button"
+          onClick={() =>
+            handleSelectStageFilter(stageFilter === "publie" ? "all" : "publie")
+          }
+          className={cn(
+            "rounded-2xl border bg-white p-4 sm:p-5 text-left shadow-card transition hover:border-emerald-400",
+            stageFilter === "publie"
+              ? "border-emerald-500 ring-2 ring-emerald-500/20"
+              : "border-[#E2E8F0]"
+          )}
+        >
           <p className="text-xs font-medium text-[#64748B]">
             Validés / Casque
           </p>
@@ -1215,9 +1483,11 @@ export default function VrProductionPage() {
             </span>
           </div>
           <p className="mt-1.5 text-[11px] text-[#64748B]">
-            Prêts pour les sessions étudiants
+            {stageFilter === "publie"
+              ? "Filtre Validés actif (cliquer pour tout voir)"
+              : "Cliquer pour filtrer & trier par date"}
           </p>
-        </div>
+        </button>
       </section>
 
       {/* Barre de filtres + sélecteur de vue Tableau / Kanban */}
@@ -1253,7 +1523,7 @@ export default function VrProductionPage() {
 
             <button
               type="button"
-              onClick={() => setStageFilter("all")}
+              onClick={() => handleSelectStageFilter("all")}
               className={cn(
                 "rounded-full px-3 py-1.5 text-xs font-semibold transition",
                 stageFilter === "all"
@@ -1271,8 +1541,8 @@ export default function VrProductionPage() {
                   key={stage.id}
                   type="button"
                   onClick={() =>
-                    setStageFilter((prev) =>
-                      prev === stage.id ? "all" : stage.id
+                    handleSelectStageFilter(
+                      stageFilter === stage.id ? "all" : stage.id
                     )
                   }
                   className={cn(
@@ -1447,6 +1717,221 @@ export default function VrProductionPage() {
             )}
           </div>
         </div>
+
+        {/* Barre dédiée de filtrage & tri par date de validation (vue Scénarios Validés) */}
+        {stageFilter === "publie" && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-lg bg-emerald-600 text-white">
+                  <CalendarCheck2 className="h-3.5 w-3.5" />
+                </span>
+                <div>
+                  <h3 className="text-xs font-bold text-emerald-950">
+                    Filtrer &amp; trier les scénarios validés par date
+                  </h3>
+                  <p className="text-[11px] text-emerald-800/80">
+                    {filteredItems.length} scénario
+                    {filteredItems.length > 1 ? "s" : ""} validé
+                    {filteredItems.length > 1 ? "s" : ""} affiché
+                    {filteredItems.length > 1 ? "s" : ""}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {/* Tri chronologique */}
+                <div className="inline-flex rounded-lg border border-emerald-200 bg-white p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSortField("validation_date");
+                      setSortDirection("desc");
+                    }}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition",
+                      sortField === "validation_date" &&
+                        sortDirection === "desc"
+                        ? "bg-emerald-600 text-white shadow-sm"
+                        : "text-emerald-900 hover:bg-emerald-50"
+                    )}
+                  >
+                    <ArrowDownWideNarrow className="h-3.5 w-3.5" />
+                    Plus récents
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSortField("validation_date");
+                      setSortDirection("asc");
+                    }}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-semibold transition",
+                      sortField === "validation_date" &&
+                        sortDirection === "asc"
+                        ? "bg-emerald-600 text-white shadow-sm"
+                        : "text-emerald-900 hover:bg-emerald-50"
+                    )}
+                  >
+                    <ArrowUpNarrowWide className="h-3.5 w-3.5" />
+                    Plus anciens
+                  </button>
+                </div>
+
+                {hasActiveValidationDateFilters && (
+                  <button
+                    type="button"
+                    onClick={resetValidationDateFilters}
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 transition hover:bg-emerald-100"
+                  >
+                    <FilterX className="h-3.5 w-3.5" />
+                    Réinitialiser les dates
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+              {/* Plage de dates : Du … au … */}
+              <div className="lg:col-span-5 grid grid-cols-2 gap-2">
+                <div>
+                  <label
+                    htmlFor="val-date-from"
+                    className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-emerald-900/80"
+                  >
+                    Du
+                  </label>
+                  <input
+                    id="val-date-from"
+                    type="date"
+                    value={valDateFrom}
+                    onChange={(e) => {
+                      setValDateFrom(e.target.value);
+                      setValCampaignFilter("all");
+                    }}
+                    className="w-full rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0B1E36] focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="val-date-to"
+                    className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-emerald-900/80"
+                  >
+                    Au
+                  </label>
+                  <input
+                    id="val-date-to"
+                    type="date"
+                    value={valDateTo}
+                    onChange={(e) => {
+                      setValDateTo(e.target.value);
+                      setValCampaignFilter("all");
+                    }}
+                    className="w-full rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0B1E36] focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                  />
+                </div>
+              </div>
+
+              {/* Campagne annuelle universitaire (Sept -> Août) */}
+              <div className="lg:col-span-3">
+                <label
+                  htmlFor="val-campaign"
+                  className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-emerald-900/80"
+                >
+                  Campagne annuelle
+                </label>
+                <select
+                  id="val-campaign"
+                  value={valCampaignFilter}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setValCampaignFilter(next);
+                    if (next === "all") {
+                      setValDateFrom("");
+                      setValDateTo("");
+                    } else {
+                      const range = getAcademicCampaignRange(next);
+                      if (range) {
+                        setValDateFrom(range.from);
+                        setValDateTo(range.to);
+                        setValMonthFilter("all");
+                        setValYearFilter("all");
+                      }
+                    }
+                  }}
+                  className="w-full rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0B1E36] focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                >
+                  <option value="all">Toutes les campagnes</option>
+                  {validationCampaignOptions.map((camp) => (
+                    <option key={camp} value={camp}>
+                      Campagne {camp} (sept.–août)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Mois */}
+              <div className="lg:col-span-2">
+                <label
+                  htmlFor="val-month"
+                  className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-emerald-900/80"
+                >
+                  Mois
+                </label>
+                <select
+                  id="val-month"
+                  value={valMonthFilter}
+                  onChange={(e) => {
+                    setValMonthFilter(e.target.value);
+                    if (e.target.value !== "all" && valCampaignFilter !== "all") {
+                      setValCampaignFilter("all");
+                      setValDateFrom("");
+                      setValDateTo("");
+                    }
+                  }}
+                  className="w-full rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0B1E36] focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                >
+                  <option value="all">Tous les mois</option>
+                  {FRENCH_MONTHS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Année */}
+              <div className="lg:col-span-2">
+                <label
+                  htmlFor="val-year"
+                  className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-emerald-900/80"
+                >
+                  Année
+                </label>
+                <select
+                  id="val-year"
+                  value={valYearFilter}
+                  onChange={(e) => {
+                    setValYearFilter(e.target.value);
+                    if (e.target.value !== "all" && valCampaignFilter !== "all") {
+                      setValCampaignFilter("all");
+                      setValDateFrom("");
+                      setValDateTo("");
+                    }
+                  }}
+                  className="w-full rounded-lg border border-emerald-200 bg-white px-2.5 py-1.5 text-xs font-medium text-[#0B1E36] focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                >
+                  <option value="all">Toutes</option>
+                  {validationYearOptions.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Message d'erreur Supabase éventuel */}
@@ -1551,6 +2036,11 @@ export default function VrProductionPage() {
           onQuickStatusChange={(item, nextStatus) =>
             void handleChangeStage(item, nextStatus)
           }
+          onEditValidationDate={
+            isAdmin
+              ? (item) => setValidationModalTarget({ item, mode: "edit" })
+              : undefined
+          }
           updatingId={updatingId}
           readOnly={!isAdmin}
           assignmentsByScenarioId={assignmentsByScenarioId}
@@ -1580,6 +2070,11 @@ export default function VrProductionPage() {
           onClaim={handleClaimScenario}
           onMoveStage={(item, nextStatus) =>
             void handleChangeStage(item, nextStatus)
+          }
+          onEditValidationDate={
+            isAdmin
+              ? (item) => setValidationModalTarget({ item, mode: "edit" })
+              : undefined
           }
           updatingId={updatingId}
           readOnly={!isAdmin}
@@ -1631,7 +2126,22 @@ export default function VrProductionPage() {
         onChangeStatus={(item, nextStatus) =>
           void handleChangeStage(item, nextStatus)
         }
+        onEditValidationDate={
+          isAdmin
+            ? (item) => setValidationModalTarget({ item, mode: "edit" })
+            : undefined
+        }
       />
+
+      {/* Modale saisie / édition de la date de validation (Éditeur & Super-Admin) */}
+      {isAdmin && (
+        <ValidationDateModal
+          target={validationModalTarget}
+          saving={savingValidationDate}
+          onClose={() => !savingValidationDate && setValidationModalTarget(null)}
+          onConfirm={handleConfirmValidationDateModal}
+        />
+      )}
 
       {/* Modal création / édition (Admin uniquement) */}
       {isAdmin && (
