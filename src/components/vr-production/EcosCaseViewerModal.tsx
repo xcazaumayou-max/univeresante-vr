@@ -760,6 +760,20 @@ export function EcosCaseViewerModal({
                       </div>
                     </div>
                   </section>
+
+                  {stecosStation.references_francaises &&
+                    stecosStation.references_francaises.length > 0 && (
+                      <section className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3.5 text-[11px] text-[#475569]">
+                        <h3 className="font-bold uppercase tracking-wider text-[10px] text-[#64748B]">
+                          Références françaises mobilisées (R2C / HAS / Collèges)
+                        </h3>
+                        <ul className="mt-1.5 space-y-1 list-disc pl-4">
+                          {stecosStation.references_francaises.map((ref, idx) => (
+                            <li key={idx}>{ref}</li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
                 </div>
               )}
             </>

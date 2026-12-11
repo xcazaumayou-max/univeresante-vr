@@ -99,6 +99,8 @@ export interface StecosStation {
     communication_attitudes: StecosCommunicationItem[];
     performance_globale: StecosGlobalPerformanceLevel[];
   };
+  /** Principales références françaises mobilisées (R2C / fiches LiSA, HAS, Collèges nationaux) */
+  references_francaises?: string[];
 }
 
 export interface StecosGenerationParams {
@@ -125,7 +127,12 @@ const HIDDEN_STECOS_SYSTEM_PROMPT = `Tu es un expert reconnu en pédagogie médi
 MISSION :
 Concevoir de toutes pièces une station ECOS nationale complète, médicalement irréprochable, conforme aux recommandations françaises en vigueur (HAS, Collèges nationaux), rigoureusement calibrée selon le modèle STECOS et les règles docimologiques du Vadémécum ECOS.
 
-RÈGLES IMPÉRATIVES DU VADÉMÉCUM ECOS & MODÈLE STECOS :
+RÈGLES IMPÉRATIVES DU VADÉMÉCUM ECOS, MODÈLE STECOS & CONFORMITÉ MÉDICALE FRANÇAISE :
+0. EXIGENCES MÉDICALES & RÉFÉRENTIELS FRANÇAIS (PRIORITÉ ABSOLUE) :
+   - ANCRAGE STRICT SUR LES RECOMMANDATIONS FRANÇAISES EN VIGUEUR : toute la démarche clinique, les examens complémentaires, les seuils décisionnels, les prises en charge thérapeutiques et l'ensemble des items de la grille d'évaluation DOIVENT être strictement conformes aux référentiels français en vigueur (programme officiel R2C / fiches LiSA de l'UNESS, recommandations de la HAS, et référentiels des Collèges nationaux des enseignants des spécialités médicales).
+   - NIVEAU DE CONNAISSANCE ATTENDU (FIN DE 2e CYCLE — DFASM EN FRANCE) : calibre la station pour un étudiant en fin de DFASM. Évalue EN PRIORITÉ les connaissances fondamentales indispensables relevant du RANG A ; n'intègre des notions plus spécialisées (RANG B) que lorsqu'elles sont directement pertinentes et nécessaires à la prise en charge de la situation de départ demandée (sans jamais exiger de surspécialité de 3e cycle/internat).
+   - EXCLUSION EXPLICITE DES BIAIS ANGLO-SAXONS (USMLE) : interdis formellement tout protocole, arbre décisionnel, seuil biologique/clinique, score, unité non usuelle ou conduite à tenir propre aux examens nord-américains (USMLE / recommandations américaines) dès lors qu'il diffère des pratiques et recommandations françaises. Emploie exclusivement la terminologie médicale française, les unités usuelles françaises et les DCI françaises (ex. paracétamol et jamais « acetaminophen », adrénaline et jamais « epinephrine », salbutamol et jamais « albuterol », SAMU/15 et jamais « 911 »).
+   - RÉFÉRENCES FRANÇAISES MOBILISÉES : renseigne en fin d'objet JSON un tableau concis \`references_francaises\` (2 à 5 entrées) listant les principales références françaises mobilisées pour construire cette station (ex. « Référentiel du Collège [nom] — Item R2C XXX (fiche LiSA) », « Recommandation HAS — [intitulé] »).
 1. CONTRAINTE TEMPORELLE STRICTE :
    - La station est calibrée pour exactement 8 MINUTES (lecture de la vignette porte incluse, soit ~1 min de lecture + 7 min de réalisation).
    - L'examinateur reste STRICTEMENT SILENCIEUX et observateur : AUCUNE question orale de l'examinateur n'est autorisée (sauf remise silencieuse d'un document prévu à un moment précis).
@@ -239,7 +246,11 @@ SCHÉMA JSON STRICT ATTENDU :
       { "score": 3, "label": "Très satisfaisante", "descripteur": "..." },
       { "score": 4, "label": "Remarquable", "descripteur": "..." }
     ]
-  }
+  },
+  "references_francaises": [
+    "Référentiel du Collège national concerné — Item R2C XXX (fiche LiSA, rang A)",
+    "Recommandation HAS en vigueur — Intitulé"
+  ]
 }`;
 
 const DEFAULT_GLOBAL_LABELS: Array<{ score: 0 | 1 | 2 | 3 | 4; label: string }> =
@@ -355,7 +366,8 @@ export async function generateStecosStationWithGemini(
       ? `- Précisions ou contexte particulier demandé par l'enseignant : ${params.additionalContext.trim()}`
       : "",
     "- Durée impérative : 8 minutes (lecture de la vignette incluse), sans question orale de l'examinateur.",
-    "- Grille d'évaluation : 10 à 15 aptitudes cliniques binaires (verbe d'action, 0 ou 1) + 2 à 5 éléments de communication (5 niveaux : 0 / 0.25 / 0.5 / 0.75 / 1), soit 12 à 20 éléments au total + 1 échelle de performance globale (0 à 4).",
+    "- Conformité médicale : strictement alignée sur les référentiels français en vigueur (R2C / fiches LiSA, HAS, Collèges nationaux), niveau fin de DFASM (priorité rang A, rang B uniquement si pertinent), sans biais ni protocoles anglo-saxons (USMLE).",
+    "- Grille d'évaluation : 10 à 15 aptitudes cliniques binaires (verbe d'action, 0 ou 1) + 2 à 5 éléments de communication (5 niveaux : 0 / 0.25 / 0.5 / 0.75 / 1), soit 12 à 20 éléments au total + 1 échelle de performance globale (0 à 4) + champ `references_francaises` citant les principales sources françaises mobilisées.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -534,6 +546,7 @@ export async function generateStecosStationWithGemini(
       communication_attitudes: communicationAttitudes,
       performance_globale: performanceGlobale,
     },
+    references_francaises: asStringArray(parsed.references_francaises),
     aiMeta: {
       provider: aiResult.provider,
       providerLabel: aiResult.providerLabel,
@@ -646,6 +659,13 @@ export function formatStecosToMarkdown(station: StecosStation): string {
     ...grille.performance_globale.map(
       (lvl) => `- **${lvl.score} — ${lvl.label}** : ${lvl.descripteur}`
     ),
+    ...(station.references_francaises && station.references_francaises.length > 0
+      ? [
+          "",
+          "## Références françaises mobilisées (R2C / HAS / Collèges)",
+          ...station.references_francaises.map((ref) => `- ${ref}`),
+        ]
+      : []),
   ];
 
   return lines.filter((line) => line !== "").join("\n");

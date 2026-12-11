@@ -1164,6 +1164,39 @@ export function StecosStationEditor({
           </div>
         )}
       </div>
+
+      {/* Note discrète de synthèse : principales références françaises mobilisées */}
+      <div className="border-t border-[#E2E8F0] bg-[#F8FAFC]/80 px-5 py-3.5 sm:px-6">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1">
+            <label
+              htmlFor="stecos-french-references"
+              className="block text-[11px] font-semibold text-[#475569]"
+            >
+              Références françaises mobilisées (R2C / LiSA, HAS, Collèges)
+            </label>
+            <textarea
+              id="stecos-french-references"
+              rows={Math.max(
+                2,
+                Math.min(4, (station.references_francaises ?? []).length || 2)
+              )}
+              value={(station.references_francaises ?? []).join("\n")}
+              onChange={(e) =>
+                onChange({
+                  ...station,
+                  references_francaises: e.target.value
+                    .split("\n")
+                    .map((line) => line.trim())
+                    .filter(Boolean),
+                })
+              }
+              placeholder="Une référence française par ligne (ex. Collège concerné, fiche LiSA, recommandation HAS)…"
+              className="mt-1.5 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-[11px] leading-relaxed text-[#475569] placeholder:text-[#94A3B8] focus:border-[#00A3E0] focus:outline-none focus:ring-2 focus:ring-[#00A3E0]/15"
+            />
+          </div>
+        </div>
+      </div>
     </section>
   );
 }
