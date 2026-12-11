@@ -162,10 +162,15 @@ RÈGLES IMPÉRATIVES DU VADÉMÉCUM ECOS, MODÈLE STECOS & CONFORMITÉ MÉDICALE
    - Documents remis en cours de station (constantes, biologie, ECG, imagerie, uniquement si demandés ou à un jalon précis).
    - Accessoires et matériel nécessaires dans la salle.
 7. GRILLE D'ÉVALUATION — 12 À 20 ÉLÉMENTS STRICTEMENT AU TOTAL (Aptitudes cliniques + Communication/attitudes) :
-   - APTITUDES CLINIQUES ET TECHNIQUES : STRICTEMENT entre 10 et 15 items.
-     * Chaque item DOIT impérativement commencer par un VERBE D'ACTION à l'infinitif (ex : « Rechercher… », « Évaluer… », « Prescrire… », « Expliquer… », « Vérifier… »).
-     * Comportement strictement observable et binaire : Observé = 1 / Non observé = 0 (ZÉRO point négatif, zéro demi-point sur ces items).
-     * Critères d'acceptation précis et non ambigus indiquant exactement ce qui valide le point (1) vs ce qui ne le valide pas (0).
+   - APTITUDES CLINIQUES ET TECHNIQUES : STRICTEMENT entre 10 et 15 items à 1 point chacun (Observé = 1 / Non observé = 0, ZÉRO point négatif, ZÉRO demi-point). Sélectionne uniquement les critères les plus discriminants pour respecter ce plafond de 10 à 15 items.
+     * RÈGLE D'ATOMICITÉ STRICTE (1 ITEM = 1 SEUL CRITÈRE OBSERVABLE) :
+       - Chaque item DOIT impérativement commencer par un VERBE D'ACTION (ex : « Recherche… », « Interroge… », « Évalue… », « Prescrit… », « Explique… », « Vérifie… » ou à l'infinitif « Rechercher… ») et évaluer UNE SEULE action ou UN SEUL concept clinique distinct.
+       - INTERDICTION ABSOLUE DES CRITÈRES DOUBLES : interdis les libellés combinant deux éléments distincts reliés par « et », « ainsi que », « ou », « / » qui obligeraient l'examinateur à vérifier deux actions différentes pour 1 seul point.
+       - Exemple interdit : « Interroger sur le mode de début et la chronologie de la douleur ».
+       - Formulation conforme : génère soit deux items distincts (« Interroge sur le mode de début de la douleur » + « Interroge sur l'évolution chronologique de la douleur »), soit un seul critère précis et atomique si la grille approche déjà des 15 items.
+     * RÈGLE D'ACCEPTATION OBLIGATOIRE EN CAS DE LISTE EXCEPTIONNELLE :
+       - Si un item porte exceptionnellement sur une énumération incontournable (ex : recherche de signes de gravité ou d'étiologies principales), tu DOIS obligatoirement préciser entre parenthèses dans le libellé (et reprendre dans \`criteres_acceptation\`) la règle exacte de validation pour l'examinateur, par exemple : « (Validé si au moins 2 signes sur 3 sont recherchés) » ou « (Validé uniquement si les 2 éléments sont évoqués) ».
+     * Critères d'acceptation (\`criteres_acceptation\`) : précis, univoques et directement vérifiables par l'examinateur, indiquant exactement ce qui valide le point (Observé = 1) vs ce qui ne le valide pas (Non observé = 0).
    - COMMUNICATION ET ATTITUDES : STRICTEMENT entre 2 et 5 items issus de la banque officielle des aptitudes de communication ECOS (ex : Écoute active et empathie, Structuration de l'entretien, Clarté et adaptation du langage, Prise en compte des représentations/inquiétudes du patient, Vérification de la compréhension / décision partagée, Communication interprofessionnelle structurée SBAR…).
      * Le total (nombre d'aptitudes cliniques + nombre d'éléments de communication) DOIT être STRICTEMENT compris entre 12 et 20.
      * Chaque item comporte 5 descripteurs comportementaux précis correspondant aux 5 niveaux officiels : 0, 0.25, 0.5, 0.75 et 1.
@@ -225,7 +230,7 @@ SCHÉMA JSON STRICT ATTENDU :
   "grille_evaluation": {
     "aptitudes_cliniques": [
       {
-        "libelle": "Verbe d'action à l'infinitif + comportement observable...",
+        "libelle": "Verbe d'action + 1 seul critère observable atomique (si énumération incontournable, ajouter la règle entre parenthèses : ex. (Validé si au moins 2 signes sur 3 sont recherchés))",
         "criteres_acceptation": "Observé (1) si ... ; Non observé (0) sinon."
       }
     ],
@@ -367,7 +372,7 @@ export async function generateStecosStationWithGemini(
       : "",
     "- Durée impérative : 8 minutes (lecture de la vignette incluse), sans question orale de l'examinateur.",
     "- Conformité médicale : strictement alignée sur les référentiels français en vigueur (R2C / fiches LiSA, HAS, Collèges nationaux), niveau fin de DFASM (priorité rang A, rang B uniquement si pertinent), sans biais ni protocoles anglo-saxons (USMLE).",
-    "- Grille d'évaluation : 10 à 15 aptitudes cliniques binaires (verbe d'action, 0 ou 1) + 2 à 5 éléments de communication (5 niveaux : 0 / 0.25 / 0.5 / 0.75 / 1), soit 12 à 20 éléments au total + 1 échelle de performance globale (0 à 4) + champ `references_francaises` citant les principales sources françaises mobilisées.",
+    "- Grille d'évaluation : 10 à 15 aptitudes cliniques binaires à 1 point (Observé = 1 / Non observé = 0) STRICTEMENT ATOMIQUES (1 item = 1 seul critère observable commençant par un verbe d'action, aucun critère double avec 'et'/'ainsi que'/'ou'/'/' ; si liste exceptionnelle, règle de validation obligatoire entre parenthèses) + 2 à 5 éléments de communication (5 niveaux : 0 / 0.25 / 0.5 / 0.75 / 1), soit 12 à 20 éléments au total + 1 échelle de performance globale (0 à 4) + champ `references_francaises` citant les principales sources françaises mobilisées.",
   ]
     .filter(Boolean)
     .join("\n");
