@@ -178,7 +178,7 @@ export function ElectricArcsCanvas({
     let rafId: number | null = null;
     let lastFrameTime = performance.now();
 
-    const measureAnchors = () => {
+    const resizeCanvas = () => {
       const containerRect = container.getBoundingClientRect();
       width = Math.max(1, Math.round(containerRect.width));
       height = Math.max(1, Math.round(containerRect.height));
@@ -187,7 +187,14 @@ export function ElectricArcsCanvas({
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
 
+    /**
+     * Recalcule les points d'ancrage exacts bord-à-bord à chaque frame
+     * pour suivre parfaitement la rotation/orbite des 4 bulles en temps réel.
+     */
+    const computeAnchors = () => {
+      const containerRect = container.getBoundingClientRect();
       const centerEl = centerRef.current;
       if (!centerEl) {
         anchors = [];
@@ -306,6 +313,8 @@ export function ElectricArcsCanvas({
       lastFrameTime = now;
       const timeSec = now * 0.001;
 
+      // Recalcule les ancrages bord-à-bord à chaque frame pour suivre la rotation en temps réel
+      computeAnchors();
       ctx.clearRect(0, 0, width, height);
 
       const hovered = hoveredRef.current;
@@ -317,66 +326,72 @@ export function ElectricArcsCanvas({
         const isHover = hovered === anchor.id;
         const isDimmed = Boolean((hovered || flashing) && !isHover && !isFlash);
 
-        // Fréquence de régénération de l'éclair (plus rapide et nerveux au survol/clic)
-        const refreshIntervalMs = isFlash ? 24 : isHover ? 42 : 78;
+        // Recalcule la géométrie d'éclair à chaque image pour rester collé aux bulles en orbite
+        // et régénère les micro-ramifications à cadence naturelle
+        const segments = Math.max(
+          10,
+          Math.min(24, Math.round(anchor.length / 14))
+        );
+        const roughness = isFlash
+          ? 20
+          : isHover
+          ? 14
+          : isDimmed
+          ? 4.2
+          : 6.8;
+        const waveAmp = isFlash ? 9 : isHover ? 7 : isDimmed ? 2.8 : 4.6;
+        const phase = timeSec * (isHover || isFlash ? 8 : 3.2) + aIdx * 1.7;
+
+        const refreshIntervalMs = isFlash ? 24 : isHover ? 42 : 76;
         const cached = boltCache[anchor.id];
+        const shouldReseed =
+          !cached || now - cached.lastUpdate >= refreshIntervalMs;
 
-        if (!cached || now - cached.lastUpdate >= refreshIntervalMs) {
-          const segments = Math.max(
-            10,
-            Math.min(24, Math.round(anchor.length / 14))
-          );
-          const roughness = isFlash
-            ? 20
-            : isHover
-            ? 14
-            : isDimmed
-            ? 4.5
-            : 7.5;
-          const waveAmp = isFlash ? 9 : isHover ? 7 : isDimmed ? 3 : 5;
-          const phase = timeSec * (isHover || isFlash ? 8 : 3.2) + aIdx * 1.7;
+        // Reconstruit toujours la polyligne sur les ancrages temps réel ;
+        // lisse le jitter entre deux ticks pour éviter le bruit excessif tout en suivant la rotation
+        const main = buildLightningPath(
+          anchor.startX,
+          anchor.startY,
+          anchor.endX,
+          anchor.endY,
+          anchor.nx,
+          anchor.ny,
+          segments,
+          shouldReseed ? roughness : roughness * 0.32,
+          phase,
+          waveAmp
+        );
 
-          const main = buildLightningPath(
-            anchor.startX,
-            anchor.startY,
-            anchor.endX,
-            anchor.endY,
-            anchor.nx,
-            anchor.ny,
-            segments,
-            roughness,
-            phase,
-            waveAmp
-          );
+        const secondary =
+          isHover || isFlash || !isDimmed
+            ? buildLightningPath(
+                anchor.startX,
+                anchor.startY,
+                anchor.endX,
+                anchor.endY,
+                anchor.nx,
+                anchor.ny,
+                Math.max(8, Math.round(segments * 0.75)),
+                shouldReseed ? roughness * 1.2 : roughness * 0.35,
+                -phase * 1.15,
+                waveAmp * 0.8
+              )
+            : [];
 
-          const secondary =
-            isHover || isFlash || !isDimmed
-              ? buildLightningPath(
-                  anchor.startX,
-                  anchor.startY,
-                  anchor.endX,
-                  anchor.endY,
-                  anchor.nx,
-                  anchor.ny,
-                  Math.max(8, Math.round(segments * 0.75)),
-                  roughness * 1.25,
-                  -phase * 1.15,
-                  waveAmp * 0.8
-                )
-              : [];
+        const branchCount = isFlash
+          ? 5
+          : isHover
+          ? 3
+          : !isDimmed && Math.random() < 0.22
+          ? 1
+          : 0;
+        const branches = shouldReseed
+          ? branchCount > 0
+            ? buildBranches(main, branchCount, anchor.length)
+            : []
+          : cached?.branches ?? [];
 
-          const branchCount = isFlash
-            ? 5
-            : isHover
-            ? 3
-            : !isDimmed && Math.random() < 0.25
-            ? 1
-            : 0;
-          const branches =
-            branchCount > 0
-              ? buildBranches(main, branchCount, anchor.length)
-              : [];
-
+        if (shouldReseed) {
           boltCache[anchor.id] = {
             main,
             secondary,
@@ -408,8 +423,7 @@ export function ElectricArcsCanvas({
           }
         }
 
-        const bolt = boltCache[anchor.id];
-        if (!bolt) continue;
+        const bolt = { main, secondary, branches };
 
         const baseAlpha = isFlash ? 1 : isHover ? 0.96 : isDimmed ? 0.24 : 0.68;
 
@@ -534,7 +548,8 @@ export function ElectricArcsCanvas({
     };
 
     const start = () => {
-      measureAnchors();
+      resizeCanvas();
+      computeAnchors();
       if (reducedMotion) {
         if (rafId !== null) {
           window.cancelAnimationFrame(rafId);
@@ -548,7 +563,8 @@ export function ElectricArcsCanvas({
     };
 
     const ro = new ResizeObserver(() => {
-      measureAnchors();
+      resizeCanvas();
+      computeAnchors();
       if (reducedMotion) renderStaticReducedMotion();
     });
     ro.observe(container);
@@ -559,7 +575,8 @@ export function ElectricArcsCanvas({
     }
 
     const handleResize = () => {
-      measureAnchors();
+      resizeCanvas();
+      computeAnchors();
       if (reducedMotion) renderStaticReducedMotion();
     };
     window.addEventListener("resize", handleResize);
