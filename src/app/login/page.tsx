@@ -15,6 +15,7 @@ import {
   User,
 } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
+import { LoginVrRings } from "@/components/auth/LoginVrRings";
 import { createClient } from "@/lib/supabase/client";
 import { useAuth } from "@/components/auth/AuthProvider";
 
@@ -213,9 +214,10 @@ function LoginCockpitContent() {
 
   if (redirectingInvite) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-[#0B1E36] px-4 text-center text-white">
-        <Loader2 className="h-7 w-7 animate-spin text-[#38BDF8]" />
-        <p className="text-sm font-medium text-slate-200">
+      <div className="relative flex min-h-screen w-full flex-col items-center justify-center gap-3 overflow-hidden bg-[#0B1E36] px-4 text-center text-white">
+        <LoginVrRings loading />
+        <Loader2 className="relative z-10 h-7 w-7 animate-spin text-[#38BDF8]" />
+        <p className="relative z-10 text-sm font-medium text-slate-200">
           Ouverture de votre espace d&apos;activation UNIVEReSANTE VR…
         </p>
       </div>
@@ -248,78 +250,8 @@ function LoginCockpitContent() {
         className="pointer-events-none absolute inset-0 bg-navy-grid opacity-30"
       />
 
-      {/* Cercles concentriques de visée cyan (#00A3E0) & pulsations douces */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 flex items-center justify-center"
-      >
-        {/* Grand anneau externe */}
-        <div className="absolute h-[780px] w-[780px] rounded-full border border-[#00A3E0]/15 animate-hud-spin-slow" />
-        {/* Anneau pointillé de visée */}
-        <div className="absolute h-[620px] w-[620px] rounded-full border border-dashed border-[#00A3E0]/30 animate-hud-spin-reverse" />
-        {/* Anneau pulsant intermédiaire */}
-        <div className="absolute h-[490px] w-[490px] rounded-full border border-[#38BDF8]/25 shadow-[0_0_60px_rgba(0,163,224,0.16)] animate-pulse" />
-        {/* Réticule interne */}
-        <svg
-          viewBox="0 0 800 800"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          className="h-[740px] w-[740px] max-w-[140vw] opacity-50"
-        >
-          {/* Axes de visée HUD fins */}
-          <line
-            x1="400"
-            y1="25"
-            x2="400"
-            y2="135"
-            stroke="#00A3E0"
-            strokeOpacity="0.4"
-            strokeWidth="1.2"
-          />
-          <line
-            x1="400"
-            y1="665"
-            x2="400"
-            y2="775"
-            stroke="#00A3E0"
-            strokeOpacity="0.4"
-            strokeWidth="1.2"
-          />
-          <line
-            x1="25"
-            y1="400"
-            x2="135"
-            y2="400"
-            stroke="#00A3E0"
-            strokeOpacity="0.4"
-            strokeWidth="1.2"
-          />
-          <line
-            x1="665"
-            y1="400"
-            x2="775"
-            y2="400"
-            stroke="#00A3E0"
-            strokeOpacity="0.4"
-            strokeWidth="1.2"
-          />
-          {/* Arcs latéraux de visière VR */}
-          <path
-            d="M 110 230 A 330 330 0 0 0 110 570"
-            stroke="#38BDF8"
-            strokeOpacity="0.35"
-            strokeWidth="2"
-            strokeDasharray="6 10"
-          />
-          <path
-            d="M 690 230 A 330 330 0 0 1 690 570"
-            stroke="#38BDF8"
-            strokeOpacity="0.35"
-            strokeWidth="2"
-            strokeDasharray="6 10"
-          />
-        </svg>
-      </div>
+      {/* Anneaux concentriques rotatifs HUD VR (centrés derrière la carte) */}
+      <LoginVrRings loading={submitting} />
 
       {/* Vignette arrondie périphérique façon casque VR */}
       <div
@@ -556,8 +488,9 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#0B1E36]">
-          <Loader2 className="h-7 w-7 animate-spin text-[#00A3E0]" />
+        <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-[#0B1E36]">
+          <LoginVrRings loading />
+          <Loader2 className="relative z-10 h-7 w-7 animate-spin text-[#00A3E0]" />
         </div>
       }
     >

@@ -53,6 +53,35 @@
   .animate-hud-pulse-ring {
     animation: hud-pulse-ring 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   }
+
+  /* Anneaux concentriques VR (page de connexion : repos vs chargement) */
+  .animate-vr-ring-outer {
+    animation: hud-spin 24s linear infinite;
+  }
+  .animate-vr-ring-outer-fast {
+    animation: hud-spin 4s linear infinite;
+  }
+
+  .animate-vr-ring-mid {
+    animation: hud-spin 16s linear infinite reverse;
+  }
+  .animate-vr-ring-mid-fast {
+    animation: hud-spin 3s linear infinite reverse;
+  }
+
+  .animate-vr-ring-inner {
+    animation: hud-spin 10s linear infinite;
+  }
+  .animate-vr-ring-inner-fast {
+    animation: hud-spin 2.2s linear infinite;
+  }
+
+  .animate-vr-ring-core {
+    animation: hud-spin 14s linear infinite reverse;
+  }
+  .animate-vr-ring-core-fast {
+    animation: hud-spin 2.6s linear infinite reverse;
+  }
 }
 
 @keyframes hud-spin {
@@ -82,7 +111,15 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-hud-spin-slow,
   .animate-hud-spin-reverse,
-  .animate-hud-pulse-ring {
+  .animate-hud-pulse-ring,
+  .animate-vr-ring-outer,
+  .animate-vr-ring-outer-fast,
+  .animate-vr-ring-mid,
+  .animate-vr-ring-mid-fast,
+  .animate-vr-ring-inner,
+  .animate-vr-ring-inner-fast,
+  .animate-vr-ring-core,
+  .animate-vr-ring-core-fast {
     animation: none !important;
   }
 }
