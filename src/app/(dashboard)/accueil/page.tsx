@@ -3,23 +3,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Activity,
-  BarChart3,
-  BookOpen,
-  Box,
-  BrainCircuit,
-  Cog,
-  FileText,
-  FolderHeart,
-  Glasses,
-  MessageSquareText,
-  Settings,
-  Sparkles,
-  Stethoscope,
-  Video,
-} from "lucide-react";
+import { BookOpen, Settings } from "lucide-react";
 import { ElectricArcsCanvas } from "@/components/accueil/ElectricArcsCanvas";
+import {
+  EcosAnalysisIcon,
+  MediathequeCliniqueIcon,
+  PromptothequeAiIcon,
+  VrProductionIcon,
+} from "@/components/accueil/HubOrbIcons";
 import { cn } from "@/lib/utils";
 
 interface CockpitOrbConfig {
@@ -41,22 +32,7 @@ const COCKPIT_ORBS: CockpitOrbConfig[] = [
     href: "/ecos",
     baseAngleRad: (-142 * Math.PI) / 180, // Haut-gauche
     accentHue: "cyan",
-    renderIcons: (active) => (
-      <div className="relative flex items-center justify-center gap-1.5">
-        <FileText className="h-4 w-4 text-[#7DD3FC]/90 -translate-y-0.5 transition-transform duration-300 group-hover:-translate-y-1" />
-        <div
-          className={cn(
-            "flex h-9 w-9 items-center justify-center rounded-full border border-[#38BDF8]/65 bg-[#00A3E0]/25 transition-all duration-300",
-            active
-              ? "bg-[#00A3E0]/45 shadow-[0_0_24px_rgba(56,189,248,0.95)]"
-              : "shadow-[0_0_16px_rgba(0,163,224,0.48)]"
-          )}
-        >
-          <Activity className="h-5 w-5 text-[#F0F9FF]" />
-        </div>
-        <BarChart3 className="h-4 w-4 text-[#38BDF8] translate-y-0.5 transition-transform duration-300 group-hover:translate-y-0" />
-      </div>
-    ),
+    renderIcons: (active) => <EcosAnalysisIcon active={active} />,
   },
   {
     id: "vr-production",
@@ -65,22 +41,7 @@ const COCKPIT_ORBS: CockpitOrbConfig[] = [
     href: "/vr-production",
     baseAngleRad: (-38 * Math.PI) / 180, // Haut-droite
     accentHue: "cyan",
-    renderIcons: (active) => (
-      <div className="relative flex items-center justify-center gap-1.5">
-        <Cog className="h-4 w-4 text-[#38BDF8] -translate-y-0.5 transition-transform duration-500 group-hover:rotate-90" />
-        <div
-          className={cn(
-            "flex h-9 w-9 items-center justify-center rounded-full border border-[#38BDF8]/65 bg-[#00A3E0]/25 transition-all duration-300",
-            active
-              ? "bg-[#00A3E0]/45 shadow-[0_0_24px_rgba(56,189,248,0.95)]"
-              : "shadow-[0_0_16px_rgba(0,163,224,0.48)]"
-          )}
-        >
-          <Glasses className="h-5 w-5 text-[#F0F9FF]" />
-        </div>
-        <Box className="h-4 w-4 text-[#7DD3FC]/90 translate-y-0.5 transition-transform duration-300 group-hover:scale-110" />
-      </div>
-    ),
+    renderIcons: (active) => <VrProductionIcon active={active} />,
   },
   {
     id: "prompts",
@@ -89,22 +50,7 @@ const COCKPIT_ORBS: CockpitOrbConfig[] = [
     href: "/prompts",
     baseAngleRad: (142 * Math.PI) / 180, // Bas-gauche
     accentHue: "bordeaux",
-    renderIcons: (active) => (
-      <div className="relative flex items-center justify-center gap-1.5">
-        <Sparkles className="h-3.5 w-3.5 text-sky-200 -translate-y-1 transition-transform duration-300 group-hover:scale-125" />
-        <div
-          className={cn(
-            "flex h-9 w-9 items-center justify-center rounded-full border border-[#38BDF8]/65 bg-[#00A3E0]/25 transition-all duration-300",
-            active
-              ? "bg-[#00A3E0]/45 shadow-[0_0_24px_rgba(56,189,248,0.95)]"
-              : "shadow-[0_0_16px_rgba(0,163,224,0.48)]"
-          )}
-        >
-          <BrainCircuit className="h-5 w-5 text-[#F0F9FF]" />
-        </div>
-        <MessageSquareText className="h-4 w-4 text-[#38BDF8] translate-y-0.5 transition-transform duration-300 group-hover:translate-y-0" />
-      </div>
-    ),
+    renderIcons: (active) => <PromptothequeAiIcon active={active} />,
   },
   {
     id: "mediatheque",
@@ -113,22 +59,7 @@ const COCKPIT_ORBS: CockpitOrbConfig[] = [
     href: "/mediatheque",
     baseAngleRad: (38 * Math.PI) / 180, // Bas-droite
     accentHue: "cyan",
-    renderIcons: (active) => (
-      <div className="relative flex items-center justify-center gap-1.5">
-        <Stethoscope className="h-4 w-4 text-[#7DD3FC]/90 -translate-y-0.5 transition-transform duration-300 group-hover:-translate-y-1" />
-        <div
-          className={cn(
-            "flex h-9 w-9 items-center justify-center rounded-full border border-[#38BDF8]/65 bg-[#00A3E0]/25 transition-all duration-300",
-            active
-              ? "bg-[#00A3E0]/45 shadow-[0_0_24px_rgba(56,189,248,0.95)]"
-              : "shadow-[0_0_16px_rgba(0,163,224,0.48)]"
-          )}
-        >
-          <FolderHeart className="h-5 w-5 text-[#F0F9FF]" />
-        </div>
-        <Video className="h-4 w-4 text-[#38BDF8] translate-y-0.5 transition-transform duration-300 group-hover:translate-y-0" />
-      </div>
-    ),
+    renderIcons: (active) => <MediathequeCliniqueIcon active={active} />,
   },
 ];
 
@@ -250,8 +181,10 @@ function CockpitOrb({
           )}
         />
 
-        {/* Groupe d'icônes métier */}
-        <div className="relative z-10 mb-1.5">{orb.renderIcons(isEnergized)}</div>
+        {/* Icône SVG personnalisée du module */}
+        <div className="relative z-10 mb-1 flex items-center justify-center">
+          {orb.renderIcons(isEnergized)}
+        </div>
 
         {/* Intitulé principal */}
         <h2 className="relative z-10 font-display text-[11px] sm:text-xs xl:text-[13px] font-bold leading-tight tracking-tight text-white drop-shadow-[0_2px_8px_rgba(2,8,20,0.9)] transition-colors group-hover:text-[#F0F9FF]">
