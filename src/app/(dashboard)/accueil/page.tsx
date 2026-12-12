@@ -9,6 +9,7 @@ import {
   EcosAnalysisIcon,
   MediathequeCliniqueIcon,
   PromptothequeAiIcon,
+  UniveresanteCoreEmblem,
   VrProductionIcon,
 } from "@/components/accueil/HubOrbIcons";
 import { cn } from "@/lib/utils";
@@ -498,34 +499,11 @@ export default function AccueilCockpitPage() {
               className="pointer-events-none absolute inset-x-4 top-1.5 h-[36%] rounded-full bg-gradient-to-b from-white/20 via-[#7DD3FC]/10 to-transparent blur-[1px]"
             />
 
-            {/* Emblème officiel UNIVEReSANTE (ajusté proportionnellement) */}
-            <div className="relative z-10 mb-2 flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#00A3E0] via-[#0284C7] to-[#0B1E36] ring-1 ring-[#7DD3FC]/75 shadow-[0_0_22px_rgba(56,189,248,0.75)]">
-              <svg
-                viewBox="0 0 36 36"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                className="h-6 w-6 text-white"
-                aria-hidden="true"
-              >
-                <rect
-                  x="4"
-                  y="10"
-                  width="28"
-                  height="16"
-                  rx="6"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                />
-                <path
-                  d="M9 18H13.2L15.2 14L17.8 22L20.1 16.5L21.8 18H27"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-                <circle cx="18" cy="6.2" r="1.7" fill="#7DD3FC" />
-              </svg>
-            </div>
+            {/* Emblème officiel UNIVEReSANTE (cerveau sur livre ouvert dans badge blanc arrondi) */}
+            <UniveresanteCoreEmblem
+              active={coreEnergized}
+              className="mb-1.5"
+            />
 
             {/* Titre principal UNIVEReSANTE-VR */}
             <h1 className="relative z-10 font-display text-[15px] sm:text-base lg:text-[17px] xl:text-[19px] font-extrabold tracking-tight text-white drop-shadow-[0_0_14px_rgba(56,189,248,0.65)]">
@@ -535,14 +513,14 @@ export default function AccueilCockpitPage() {
               <span className="ml-0.5 text-[#7DD3FC]">-VR</span>
             </h1>
 
-            <div className="relative z-10 mt-1.5 h-[1.5px] w-20 bg-gradient-to-r from-transparent via-[#38BDF8] to-transparent" />
+            <div className="relative z-10 mt-1 h-[1.5px] w-20 bg-gradient-to-r from-transparent via-[#38BDF8] to-transparent" />
 
-            <p className="relative z-10 mt-1.5 text-[9px] sm:text-[9.5px] font-semibold uppercase tracking-[0.16em] text-slate-200/95">
+            <p className="relative z-10 mt-1 text-[9px] sm:text-[9.5px] font-semibold uppercase tracking-[0.16em] text-slate-200/95">
               VR Simulation Hub
             </p>
 
             {/* Micro-pastille institutionnelle compacte */}
-            <span className="relative z-10 mt-1.5 inline-flex items-center gap-1 rounded-full border border-[#8B0E3E]/65 bg-[#8B0E3E]/30 px-2 py-0.5 text-[8.5px] font-semibold tracking-wider text-rose-100">
+            <span className="relative z-10 mt-1 inline-flex items-center gap-1 rounded-full border border-[#8B0E3E]/65 bg-[#8B0E3E]/30 px-2 py-0.5 text-[8.5px] font-semibold tracking-wider text-rose-100">
               <span className="h-1.5 w-1.5 rounded-full bg-[#7DD3FC] shadow-[0_0_6px_#7DD3FC]" />
               UVSQ · Simone Veil Santé
             </span>

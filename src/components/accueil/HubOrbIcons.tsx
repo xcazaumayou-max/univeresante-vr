@@ -751,3 +751,118 @@ export function MediathequeCliniqueIcon({
     </svg>
   );
 }
+
+/**
+ * 5. Emblème central UNIVEReSANTE-VR
+ * Cerveau stylisé posé au-dessus d'un livre ouvert, présenté dans un badge blanc
+ * aux coins arrondis (assorti au visuel officiel du Hub spatial).
+ */
+export function UniveresanteCoreEmblem({
+  active,
+  className,
+}: HubOrbIconProps) {
+  return (
+    <div
+      className={cn(
+        "relative z-10 flex h-11 w-[54px] sm:h-12 sm:w-[58px] xl:h-[54px] xl:w-[66px] items-center justify-center rounded-xl bg-white/95 p-1.5 ring-1 transition-all duration-300",
+        active
+          ? "scale-[1.04] ring-[#7DD3FC] shadow-[0_0_26px_rgba(56,189,248,0.88)]"
+          : "ring-[#7DD3FC]/75 shadow-[0_0_18px_rgba(0,163,224,0.58)]",
+        className
+      )}
+    >
+      <svg
+        viewBox="0 0 72 54"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        aria-hidden="true"
+        className="h-full w-full"
+      >
+        {/* === Cerveau stylisé (2 hémisphères symétriques avec circonvolutions) === */}
+        <g strokeLinecap="round" strokeLinejoin="round">
+          {/* Hémisphère gauche */}
+          <path
+            d="M34.6 7.5 C29.8 6.8 25.4 9.2 24.4 13.3 C20.8 14.3 19 18.2 20.5 21.6 C18.6 24.4 19.6 28.8 22.8 30.2 C23.9 33.4 28.4 35.1 32.3 33.4 C33.5 32.8 34.4 31.8 34.6 30.4 Z"
+            fill="#E0F2FE"
+            fillOpacity="0.65"
+            stroke="#0B3A53"
+            strokeWidth="2.1"
+          />
+          {/* Circonvolutions gauches */}
+          <path
+            d="M31.6 11.4 C28.2 11.6 26.8 14.3 28.8 16.4 M23.8 18.2 C26.6 17.5 29.4 19.2 28.8 21.8 C28.3 23.6 25.8 24.3 24 23.4 M24.8 27.6 C27.2 26.4 30.4 27.2 30.6 30"
+            stroke="#0088C2"
+            strokeWidth="1.75"
+          />
+          <path
+            d="M31.8 21.4 C30.6 22.8 30.8 24.8 32.6 25.6"
+            stroke="#0B3A53"
+            strokeWidth="1.6"
+          />
+
+          {/* Hémisphère droit */}
+          <path
+            d="M37.4 7.5 C42.2 6.8 46.6 9.2 47.6 13.3 C51.2 14.3 53 18.2 51.5 21.6 C53.4 24.4 52.4 28.8 49.2 30.2 C48.1 33.4 43.6 35.1 39.7 33.4 C38.5 32.8 37.6 31.8 37.4 30.4 Z"
+            fill="#E0F2FE"
+            fillOpacity="0.65"
+            stroke="#0B3A53"
+            strokeWidth="2.1"
+          />
+          {/* Circonvolutions droites */}
+          <path
+            d="M40.4 11.4 C43.8 11.6 45.2 14.3 43.2 16.4 M48.2 18.2 C45.4 17.5 42.6 19.2 43.2 21.8 C43.7 23.6 46.2 24.3 48 23.4 M47.2 27.6 C44.8 26.4 41.6 27.2 41.4 30"
+            stroke="#0088C2"
+            strokeWidth="1.75"
+          />
+          <path
+            d="M40.2 21.4 C41.4 22.8 41.2 24.8 39.4 25.6"
+            stroke="#0B3A53"
+            strokeWidth="1.6"
+          />
+        </g>
+
+        {/* === Livre ouvert sous le cerveau (feuillets courbés symétriques) === */}
+        <g strokeLinecap="round" strokeLinejoin="round">
+          {/* Page supérieure gauche & droite */}
+          <path
+            d="M36 41.5 C31.5 36.2 22.8 34.4 13.5 36.2"
+            stroke="#0096C7"
+            strokeWidth="2"
+          />
+          <path
+            d="M36 41.5 C40.5 36.2 49.2 34.4 58.5 36.2"
+            stroke="#0096C7"
+            strokeWidth="2"
+          />
+
+          {/* Page médiane gauche & droite */}
+          <path
+            d="M36 44.8 C30.5 40 21.2 38.6 10.5 40.8"
+            stroke="#0B3A53"
+            strokeWidth="2.1"
+          />
+          <path
+            d="M36 44.8 C41.5 40 50.8 38.6 61.5 40.8"
+            stroke="#0B3A53"
+            strokeWidth="2.1"
+          />
+
+          {/* Couverture inférieure gauche & droite */}
+          <path
+            d="M36 48.2 C29.8 44 20.5 43.2 9 45.8"
+            stroke="#0B3A53"
+            strokeWidth="2.2"
+          />
+          <path
+            d="M36 48.2 C42.2 44 51.5 43.2 63 45.8"
+            stroke="#0B3A53"
+            strokeWidth="2.2"
+          />
+
+          {/* Reliure centrale subtile */}
+          <path d="M36 41.2 V48.6" stroke="#00A3E0" strokeWidth="1.8" />
+        </g>
+      </svg>
+    </div>
+  );
+}
