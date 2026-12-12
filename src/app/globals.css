@@ -79,6 +79,14 @@
   }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .animate-hud-spin-slow,
+  .animate-hud-spin-reverse,
+  .animate-hud-pulse-ring {
+    animation: none !important;
+  }
+}
+
 @media print {
   body {
     background: #ffffff !important;
