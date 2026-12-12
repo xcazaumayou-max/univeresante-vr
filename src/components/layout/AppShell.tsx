@@ -34,7 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <div
       className={
         isCockpitHome
-          ? "flex min-h-screen flex-col bg-[#02060D] text-white"
+          ? "flex min-h-screen lg:h-screen lg:max-h-screen lg:overflow-hidden flex-col bg-[#02060D] text-white"
           : "flex min-h-screen flex-col bg-[#F8FAFC] text-[#0B1E36]"
       }
     >
@@ -59,7 +59,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {isCockpitHome ? (
-        <main className="relative flex flex-1 flex-col overflow-hidden">
+        <main className="relative flex flex-1 min-h-0 flex-col lg:overflow-hidden">
           {children}
         </main>
       ) : (

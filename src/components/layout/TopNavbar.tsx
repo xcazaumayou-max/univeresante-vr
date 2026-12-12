@@ -82,7 +82,12 @@ export function TopNavbar() {
       <div className="h-[2px] w-full bg-gradient-to-r from-[#8B0E3E] via-[#00A3E0] to-[#38BDF8]" />
 
       {/* Conteneur principal compact : aucune barre de défilement horizontale */}
-      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-2 px-4 overflow-hidden">
+      <div
+        className={cn(
+          "mx-auto flex w-full max-w-7xl items-center justify-between gap-2 px-4 overflow-hidden",
+          pathname === "/accueil" || pathname === "/" ? "h-14" : "h-16"
+        )}
+      >
         {/* GAUCHE : Logo compact UNIVEReSANTE sur une seule ligne */}
         <Link
           href="/accueil"

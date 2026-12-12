@@ -42,19 +42,19 @@ const COCKPIT_ORBS: CockpitOrbConfig[] = [
     baseAngleRad: (-142 * Math.PI) / 180, // Haut-gauche
     accentHue: "cyan",
     renderIcons: (active) => (
-      <div className="relative flex items-center justify-center gap-2">
-        <FileText className="h-5 w-5 text-[#7DD3FC]/90 -translate-y-1 transition-transform duration-300 group-hover:-translate-y-1.5" />
+      <div className="relative flex items-center justify-center gap-1.5">
+        <FileText className="h-4 w-4 text-[#7DD3FC]/90 -translate-y-0.5 transition-transform duration-300 group-hover:-translate-y-1" />
         <div
           className={cn(
-            "flex h-11 w-11 items-center justify-center rounded-full border border-[#38BDF8]/65 bg-[#00A3E0]/25 transition-all duration-300",
+            "flex h-9 w-9 items-center justify-center rounded-full border border-[#38BDF8]/65 bg-[#00A3E0]/25 transition-all duration-300",
             active
-              ? "bg-[#00A3E0]/45 shadow-[0_0_28px_rgba(56,189,248,0.95)]"
-              : "shadow-[0_0_18px_rgba(0,163,224,0.48)]"
+              ? "bg-[#00A3E0]/45 shadow-[0_0_24px_rgba(56,189,248,0.95)]"
+              : "shadow-[0_0_16px_rgba(0,163,224,0.48)]"
           )}
         >
-          <Activity className="h-6 w-6 text-[#F0F9FF]" />
+          <Activity className="h-5 w-5 text-[#F0F9FF]" />
         </div>
-        <BarChart3 className="h-5 w-5 text-[#38BDF8] translate-y-1 transition-transform duration-300 group-hover:translate-y-0.5" />
+        <BarChart3 className="h-4 w-4 text-[#38BDF8] translate-y-0.5 transition-transform duration-300 group-hover:translate-y-0" />
       </div>
     ),
   },
@@ -66,19 +66,19 @@ const COCKPIT_ORBS: CockpitOrbConfig[] = [
     baseAngleRad: (-38 * Math.PI) / 180, // Haut-droite
     accentHue: "cyan",
     renderIcons: (active) => (
-      <div className="relative flex items-center justify-center gap-2">
-        <Cog className="h-5 w-5 text-[#38BDF8] -translate-y-1 transition-transform duration-500 group-hover:rotate-90" />
+      <div className="relative flex items-center justify-center gap-1.5">
+        <Cog className="h-4 w-4 text-[#38BDF8] -translate-y-0.5 transition-transform duration-500 group-hover:rotate-90" />
         <div
           className={cn(
-            "flex h-11 w-11 items-center justify-center rounded-full border border-[#38BDF8]/65 bg-[#00A3E0]/25 transition-all duration-300",
+            "flex h-9 w-9 items-center justify-center rounded-full border border-[#38BDF8]/65 bg-[#00A3E0]/25 transition-all duration-300",
             active
-              ? "bg-[#00A3E0]/45 shadow-[0_0_28px_rgba(56,189,248,0.95)]"
-              : "shadow-[0_0_18px_rgba(0,163,224,0.48)]"
+              ? "bg-[#00A3E0]/45 shadow-[0_0_24px_rgba(56,189,248,0.95)]"
+              : "shadow-[0_0_16px_rgba(0,163,224,0.48)]"
           )}
         >
-          <Glasses className="h-6 w-6 text-[#F0F9FF]" />
+          <Glasses className="h-5 w-5 text-[#F0F9FF]" />
         </div>
-        <Box className="h-5 w-5 text-[#7DD3FC]/90 translate-y-1 transition-transform duration-300 group-hover:scale-110" />
+        <Box className="h-4 w-4 text-[#7DD3FC]/90 translate-y-0.5 transition-transform duration-300 group-hover:scale-110" />
       </div>
     ),
   },
@@ -90,19 +90,19 @@ const COCKPIT_ORBS: CockpitOrbConfig[] = [
     baseAngleRad: (142 * Math.PI) / 180, // Bas-gauche
     accentHue: "bordeaux",
     renderIcons: (active) => (
-      <div className="relative flex items-center justify-center gap-2">
-        <Sparkles className="h-4 w-4 text-sky-200 -translate-y-1.5 transition-transform duration-300 group-hover:scale-125" />
+      <div className="relative flex items-center justify-center gap-1.5">
+        <Sparkles className="h-3.5 w-3.5 text-sky-200 -translate-y-1 transition-transform duration-300 group-hover:scale-125" />
         <div
           className={cn(
-            "flex h-11 w-11 items-center justify-center rounded-full border border-[#38BDF8]/65 bg-[#00A3E0]/25 transition-all duration-300",
+            "flex h-9 w-9 items-center justify-center rounded-full border border-[#38BDF8]/65 bg-[#00A3E0]/25 transition-all duration-300",
             active
-              ? "bg-[#00A3E0]/45 shadow-[0_0_28px_rgba(56,189,248,0.95)]"
-              : "shadow-[0_0_18px_rgba(0,163,224,0.48)]"
+              ? "bg-[#00A3E0]/45 shadow-[0_0_24px_rgba(56,189,248,0.95)]"
+              : "shadow-[0_0_16px_rgba(0,163,224,0.48)]"
           )}
         >
-          <BrainCircuit className="h-6 w-6 text-[#F0F9FF]" />
+          <BrainCircuit className="h-5 w-5 text-[#F0F9FF]" />
         </div>
-        <MessageSquareText className="h-5 w-5 text-[#38BDF8] translate-y-1 transition-transform duration-300 group-hover:translate-y-0.5" />
+        <MessageSquareText className="h-4 w-4 text-[#38BDF8] translate-y-0.5 transition-transform duration-300 group-hover:translate-y-0" />
       </div>
     ),
   },
@@ -114,19 +114,19 @@ const COCKPIT_ORBS: CockpitOrbConfig[] = [
     baseAngleRad: (38 * Math.PI) / 180, // Bas-droite
     accentHue: "cyan",
     renderIcons: (active) => (
-      <div className="relative flex items-center justify-center gap-2">
-        <Stethoscope className="h-5 w-5 text-[#7DD3FC]/90 -translate-y-1 transition-transform duration-300 group-hover:-translate-y-1.5" />
+      <div className="relative flex items-center justify-center gap-1.5">
+        <Stethoscope className="h-4 w-4 text-[#7DD3FC]/90 -translate-y-0.5 transition-transform duration-300 group-hover:-translate-y-1" />
         <div
           className={cn(
-            "flex h-11 w-11 items-center justify-center rounded-full border border-[#38BDF8]/65 bg-[#00A3E0]/25 transition-all duration-300",
+            "flex h-9 w-9 items-center justify-center rounded-full border border-[#38BDF8]/65 bg-[#00A3E0]/25 transition-all duration-300",
             active
-              ? "bg-[#00A3E0]/45 shadow-[0_0_28px_rgba(56,189,248,0.95)]"
-              : "shadow-[0_0_18px_rgba(0,163,224,0.48)]"
+              ? "bg-[#00A3E0]/45 shadow-[0_0_24px_rgba(56,189,248,0.95)]"
+              : "shadow-[0_0_16px_rgba(0,163,224,0.48)]"
           )}
         >
-          <FolderHeart className="h-6 w-6 text-[#F0F9FF]" />
+          <FolderHeart className="h-5 w-5 text-[#F0F9FF]" />
         </div>
-        <Video className="h-5 w-5 text-[#38BDF8] translate-y-1 transition-transform duration-300 group-hover:translate-y-0.5" />
+        <Video className="h-4 w-4 text-[#38BDF8] translate-y-0.5 transition-transform duration-300 group-hover:translate-y-0" />
       </div>
     ),
   },
@@ -165,9 +165,9 @@ function CockpitOrb({
       onBlur={() => onHoverEnd(orb.id)}
       onClick={(e) => onOrbClick(e, orb)}
       className={cn(
-        "group relative flex aspect-square w-full max-w-[178px] sm:max-w-[200px] lg:h-[208px] lg:w-[208px] xl:h-[220px] xl:w-[220px] cursor-pointer flex-col items-center justify-center rounded-full text-center transition-[transform,opacity] duration-300 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7DD3FC] focus-visible:ring-offset-2 focus-visible:ring-offset-[#020814]",
+        "group relative flex aspect-square w-full max-w-[152px] sm:max-w-[166px] lg:h-[162px] lg:w-[162px] xl:h-[178px] xl:w-[178px] cursor-pointer flex-col items-center justify-center rounded-full text-center transition-[transform,opacity] duration-300 ease-out focus:outline-none focus-visible:ring-2 focus-visible:ring-[#7DD3FC] focus-visible:ring-offset-2 focus-visible:ring-offset-[#020814]",
         isFlashing
-          ? "scale-[1.08]"
+          ? "scale-[1.07]"
           : isHovered
           ? "scale-105"
           : isDimmed
@@ -179,7 +179,7 @@ function CockpitOrb({
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute -inset-4 rounded-full blur-2xl transition-all duration-300",
+          "pointer-events-none absolute -inset-3 rounded-full blur-2xl transition-all duration-300",
           isFlashing
             ? "bg-[#7DD3FC]/60 scale-110"
             : isHovered
@@ -192,7 +192,7 @@ function CockpitOrb({
       <span
         aria-hidden="true"
         className={cn(
-          "pointer-events-none absolute -inset-1.5 rounded-full border transition-opacity duration-300",
+          "pointer-events-none absolute -inset-1 rounded-full border transition-opacity duration-300",
           isEnergized
             ? "border-[#7DD3FC]/85 opacity-100 animate-hud-pulse-ring"
             : "border-[#38BDF8]/0 opacity-0"
@@ -215,25 +215,25 @@ function CockpitOrb({
       {/* Bulle circulaire glassmorphism sombre translucide + bordure lumineuse cyan */}
       <div
         className={cn(
-          "relative flex h-[91%] w-[91%] flex-col items-center justify-center overflow-hidden rounded-full border px-4 py-4 backdrop-blur-xl transition-all duration-300",
+          "relative flex h-[91%] w-[91%] flex-col items-center justify-center overflow-hidden rounded-full border px-3 py-2.5 backdrop-blur-xl transition-all duration-300",
           isFlashing
-            ? "border-white bg-[#072342]/88 shadow-[0_0_72px_rgba(125,211,252,0.95),inset_0_0_40px_rgba(224,242,254,0.45)]"
+            ? "border-white bg-[#072342]/88 shadow-[0_0_64px_rgba(125,211,252,0.95),inset_0_0_34px_rgba(224,242,254,0.45)]"
             : isHovered
-            ? "border-[#7DD3FC] bg-[#061C38]/85 shadow-[0_0_54px_rgba(0,163,224,0.78),inset_0_0_32px_rgba(56,189,248,0.34)]"
-            : "border-[#38BDF8]/65 bg-[#041226]/76 shadow-[0_0_30px_rgba(0,163,224,0.34),inset_0_0_24px_rgba(56,189,248,0.18)]"
+            ? "border-[#7DD3FC] bg-[#061C38]/85 shadow-[0_0_46px_rgba(0,163,224,0.78),inset_0_0_28px_rgba(56,189,248,0.34)]"
+            : "border-[#38BDF8]/65 bg-[#041226]/78 shadow-[0_0_26px_rgba(0,163,224,0.34),inset_0_0_20px_rgba(56,189,248,0.18)]"
         )}
       >
         {/* Reflet vitré spéculaire supérieur */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-4 top-1.5 h-[40%] rounded-full bg-gradient-to-b from-white/20 via-[#7DD3FC]/10 to-transparent blur-[1px]"
+          className="pointer-events-none absolute inset-x-3 top-1 h-[38%] rounded-full bg-gradient-to-b from-white/20 via-[#7DD3FC]/10 to-transparent blur-[1px]"
         />
 
         {/* Liseré néon interne */}
         <span
           aria-hidden="true"
           className={cn(
-            "pointer-events-none absolute inset-[5px] rounded-full border transition-colors duration-300",
+            "pointer-events-none absolute inset-[4px] rounded-full border transition-colors duration-300",
             isEnergized ? "border-[#7DD3FC]/55" : "border-[#38BDF8]/22"
           )}
         />
@@ -242,24 +242,24 @@ function CockpitOrb({
         <span
           aria-hidden="true"
           className={cn(
-            "relative z-10 mb-2.5 h-1 w-8 rounded-full transition-all duration-300",
+            "relative z-10 mb-1.5 h-[3px] w-7 rounded-full transition-all duration-300",
             orb.accentHue === "bordeaux"
               ? "bg-gradient-to-r from-[#8B0E3E] via-[#38BDF8] to-[#7DD3FC]"
               : "bg-gradient-to-r from-[#00A3E0] via-[#7DD3FC] to-[#00A3E0]",
-            isEnergized && "w-11 shadow-[0_0_12px_rgba(125,211,252,0.95)]"
+            isEnergized && "w-9 shadow-[0_0_10px_rgba(125,211,252,0.95)]"
           )}
         />
 
         {/* Groupe d'icônes métier */}
-        <div className="relative z-10 mb-2.5">{orb.renderIcons(isEnergized)}</div>
+        <div className="relative z-10 mb-1.5">{orb.renderIcons(isEnergized)}</div>
 
         {/* Intitulé principal */}
-        <h2 className="relative z-10 font-display text-xs sm:text-[13px] lg:text-[14px] font-bold leading-snug tracking-tight text-white drop-shadow-[0_2px_10px_rgba(2,8,20,0.85)] transition-colors group-hover:text-[#F0F9FF]">
+        <h2 className="relative z-10 font-display text-[11px] sm:text-xs xl:text-[13px] font-bold leading-tight tracking-tight text-white drop-shadow-[0_2px_8px_rgba(2,8,20,0.9)] transition-colors group-hover:text-[#F0F9FF]">
           {orb.title}
         </h2>
 
         {/* Micro sous-titre */}
-        <p className="relative z-10 mt-1 text-[10px] font-medium tracking-wide text-[#7DD3FC]/90 transition-colors group-hover:text-[#E0F2FE]">
+        <p className="relative z-10 mt-0.5 text-[9px] xl:text-[9.5px] font-medium tracking-wide text-[#7DD3FC]/90 transition-colors group-hover:text-[#E0F2FE]">
           {orb.subtitle}
         </p>
       </div>
@@ -301,7 +301,8 @@ export default function AccueilCockpitPage() {
   }, []);
 
   // Interaction d'orbite / rotation fluide des 4 bulles autour du noyau central (Desktop / VR >= 1024px)
-  // Met en pause en douceur dès qu'une bulle est survolée ou cliquée pour un ciblage ultra-confortable.
+  // Rayon proportionnel à la hauteur de l'écran (~24vh à 27vh) et borné strictement dans la scène
+  // pour garantir qu'aucune bulle ne touche la barre supérieure ni la barre inférieure pendant la rotation.
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
@@ -317,7 +318,6 @@ export default function AccueilCockpitPage() {
     const applyOrbitPositions = () => {
       const isDesktop = desktopQuery.matches;
       if (!isDesktop) {
-        // Sur tablette / smartphone, laisse la grille 2x2 CSS gérer le placement
         for (const orb of COCKPIT_ORBS) {
           const wrap = orbWrapperRefs.current[orb.id];
           if (wrap) {
@@ -333,9 +333,30 @@ export default function AccueilCockpitPage() {
       const cx = rect.width / 2;
       const cy = rect.height / 2;
 
-      // Rayons elliptiques adaptés dynamiquement à la fenêtre pour garder les 4 bulles bien visibles
-      const rx = Math.max(270, Math.min(rect.width * 0.36, 420));
-      const ry = Math.max(178, Math.min(rect.height * 0.34, 228));
+      const sampleOrb = orbRefs.current[COCKPIT_ORBS[0].id];
+      const orbDiameter = sampleOrb ? sampleOrb.getBoundingClientRect().height : 170;
+      const orbRadius = orbDiameter / 2;
+      const coreDiameter = centerCoreRef.current
+        ? centerCoreRef.current.getBoundingClientRect().height
+        : 224;
+      const coreRadius = coreDiameter / 2;
+
+      const vh = window.innerHeight;
+      const vw = window.innerWidth;
+      const minDim = Math.min(vw, vh);
+
+      // Marge de sécurité (y compris le scale 1.07 au survol/clic) pour ne jamais toucher les barres
+      const maxSafeRy = Math.max(120, rect.height / 2 - orbRadius * 1.08 - 10);
+      const maxSafeRx = Math.max(180, rect.width / 2 - orbRadius * 1.08 - 16);
+
+      // Rayon vertical basé sur ~25vh–27vh, borné dans la hauteur utile de la scène
+      const minNoOverlap = coreRadius + orbRadius + 16;
+      const desiredRy = Math.max(minNoOverlap * 0.85, Math.min(vh * 0.26, minDim * 0.28));
+      const ry = Math.min(desiredRy, maxSafeRy);
+
+      // Rayon horizontal légèrement elliptique pour une composition spatiale équilibrée
+      const desiredRx = Math.max(ry * 1.45, Math.min(vw * 0.24, 370));
+      const rx = Math.min(desiredRx, maxSafeRx);
 
       for (const orb of COCKPIT_ORBS) {
         const wrap = orbWrapperRefs.current[orb.id];
@@ -357,7 +378,6 @@ export default function AccueilCockpitPage() {
       const targetSpeed =
         motionQuery.matches || !desktopQuery.matches || isPaused ? 0 : 0.055;
 
-      // Décélération / accélération douce pour un confort visuel irréprochable
       currentSpeed += (targetSpeed - currentSpeed) * Math.min(1, dt * 6);
       angleOffset = (angleOffset + currentSpeed * dt) % (Math.PI * 2);
 
@@ -441,7 +461,7 @@ export default function AccueilCockpitPage() {
   const coreEnergized = Boolean(hoveredOrbId || flashingOrbId);
 
   return (
-    <div className="relative flex min-h-[calc(100vh-67px)] w-full flex-col items-center justify-center overflow-hidden bg-[#020814] px-4 py-8 sm:px-6 lg:px-8">
+    <div className="relative flex flex-1 min-h-[calc(100vh-59px)] lg:h-full lg:min-h-0 w-full flex-col items-center justify-between overflow-x-hidden lg:overflow-hidden bg-[#020814] px-4 py-4 sm:px-6 lg:py-2">
       {/* =====================================================================
           COUCHE 1 : Image d'arrière-plan plein écran Hub UNIVEReSANTE-VR
       ===================================================================== */}
@@ -466,19 +486,19 @@ export default function AccueilCockpitPage() {
         className="pointer-events-none absolute inset-0"
         style={{
           boxShadow:
-            "inset 0 0 150px 36px rgba(2, 8, 20, 0.85), inset 0 0 60px 8px rgba(0, 163, 224, 0.1)",
+            "inset 0 0 140px 32px rgba(2, 8, 20, 0.85), inset 0 0 56px 8px rgba(0, 163, 224, 0.1)",
         }}
       />
 
       {/* =====================================================================
-          COUCHE 2 : Scène Hub Spatial VR + Éclairs électriques Canvas HTML5
+          COUCHE 2 : Scène Hub Spatial VR occupant 100 % de la hauteur utile
       ===================================================================== */}
       <section
         ref={sceneRef}
         aria-label="Hub spatial de navigation UNIVEReSANTE-VR"
-        className="relative z-10 mx-auto flex w-full max-w-[1200px] flex-col items-center justify-center lg:h-[640px] xl:h-[680px]"
+        className="relative z-10 mx-auto flex w-full max-w-[1200px] flex-1 min-h-0 flex-col items-center justify-center"
       >
-        {/* Éclairs électriques interactifs recalculés à chaque image pour suivre la rotation */}
+        {/* Éclairs électriques interactifs recalculés à chaque image */}
         <ElectricArcsCanvas
           containerRef={sceneRef}
           centerRef={centerCoreRef}
@@ -489,17 +509,17 @@ export default function AccueilCockpitPage() {
         />
 
         {/* ===================================================================
-            NOYAU CENTRAL UNIVEReSANTE-VR (glassmorphism sombre + anneaux HUD)
+            NOYAU CENTRAL UNIVEReSANTE-VR (diamètre réduit ~18-20 %)
         =================================================================== */}
         <div
           ref={centerCoreRef}
-          className="relative z-20 flex h-56 w-56 sm:h-64 sm:w-64 lg:h-72 lg:w-72 xl:h-[300px] xl:w-[300px] items-center justify-center"
+          className="relative z-20 flex h-44 w-44 sm:h-48 sm:w-48 lg:h-[218px] lg:w-[218px] xl:h-[242px] xl:w-[242px] items-center justify-center"
         >
           {/* Halo rétroéclairé dynamique */}
           <div
             aria-hidden="true"
             className={cn(
-              "pointer-events-none absolute -inset-10 rounded-full blur-3xl transition-all duration-300",
+              "pointer-events-none absolute -inset-8 rounded-full blur-3xl transition-all duration-300",
               flashingOrbId
                 ? "bg-[#7DD3FC]/50 scale-110"
                 : coreEnergized
@@ -521,7 +541,7 @@ export default function AccueilCockpitPage() {
           <div
             aria-hidden="true"
             className={cn(
-              "pointer-events-none absolute inset-3 rounded-full border border-b-transparent transition-colors duration-300 animate-hud-spin-reverse",
+              "pointer-events-none absolute inset-2.5 rounded-full border border-b-transparent transition-colors duration-300 animate-hud-spin-reverse",
               coreEnergized
                 ? "border-[#7DD3FC]/80 border-t-white"
                 : "border-[#38BDF8]/55 border-t-[#7DD3FC]"
@@ -531,27 +551,27 @@ export default function AccueilCockpitPage() {
           {/* Disque central vitré sombre translucide + bordure néon cyan */}
           <div
             className={cn(
-              "relative flex h-[84%] w-[84%] flex-col items-center justify-center overflow-hidden rounded-full border-2 bg-[#041226]/84 px-5 text-center backdrop-blur-2xl transition-all duration-300",
+              "relative flex h-[84%] w-[84%] flex-col items-center justify-center overflow-hidden rounded-full border-2 bg-[#041226]/84 px-4 text-center backdrop-blur-2xl transition-all duration-300",
               flashingOrbId
-                ? "border-white shadow-[0_0_84px_rgba(125,211,252,0.95),inset_0_0_46px_rgba(224,242,254,0.45)]"
+                ? "border-white shadow-[0_0_72px_rgba(125,211,252,0.95),inset_0_0_40px_rgba(224,242,254,0.45)]"
                 : coreEnergized
-                ? "border-[#7DD3FC] shadow-[0_0_68px_rgba(0,163,224,0.78),inset_0_0_40px_rgba(56,189,248,0.34)]"
-                : "border-[#38BDF8]/85 shadow-[0_0_54px_rgba(0,163,224,0.55),inset_0_0_32px_rgba(56,189,248,0.24)]"
+                ? "border-[#7DD3FC] shadow-[0_0_58px_rgba(0,163,224,0.78),inset_0_0_34px_rgba(56,189,248,0.34)]"
+                : "border-[#38BDF8]/85 shadow-[0_0_46px_rgba(0,163,224,0.55),inset_0_0_28px_rgba(56,189,248,0.24)]"
             )}
           >
             {/* Reflet spéculaire vitré */}
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-5 top-2 h-[38%] rounded-full bg-gradient-to-b from-white/20 via-[#7DD3FC]/10 to-transparent blur-[1px]"
+              className="pointer-events-none absolute inset-x-4 top-1.5 h-[36%] rounded-full bg-gradient-to-b from-white/20 via-[#7DD3FC]/10 to-transparent blur-[1px]"
             />
 
-            {/* Emblème officiel UNIVEReSANTE (Visière VR + tracé ECG) */}
-            <div className="relative z-10 mb-3 flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#00A3E0] via-[#0284C7] to-[#0B1E36] ring-1 ring-[#7DD3FC]/75 shadow-[0_0_26px_rgba(56,189,248,0.75)]">
+            {/* Emblème officiel UNIVEReSANTE (ajusté proportionnellement) */}
+            <div className="relative z-10 mb-2 flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-xl bg-gradient-to-br from-[#00A3E0] via-[#0284C7] to-[#0B1E36] ring-1 ring-[#7DD3FC]/75 shadow-[0_0_22px_rgba(56,189,248,0.75)]">
               <svg
                 viewBox="0 0 36 36"
                 fill="none"
                 xmlns="http://www.w3.org/2000/svg"
-                className="h-7 w-7 sm:h-8 sm:w-8 text-white"
+                className="h-6 w-6 text-white"
                 aria-hidden="true"
               >
                 <rect
@@ -575,22 +595,22 @@ export default function AccueilCockpitPage() {
             </div>
 
             {/* Titre principal UNIVEReSANTE-VR */}
-            <h1 className="relative z-10 font-display text-lg sm:text-xl lg:text-2xl font-extrabold tracking-tight text-white drop-shadow-[0_0_18px_rgba(56,189,248,0.65)]">
+            <h1 className="relative z-10 font-display text-[15px] sm:text-base lg:text-[17px] xl:text-[19px] font-extrabold tracking-tight text-white drop-shadow-[0_0_14px_rgba(56,189,248,0.65)]">
               <span>UNIVER</span>
               <span className="font-normal italic text-[#7DD3FC]">e</span>
               <span className="text-[#38BDF8]">SANTE</span>
-              <span className="ml-1 text-[#7DD3FC]">-VR</span>
+              <span className="ml-0.5 text-[#7DD3FC]">-VR</span>
             </h1>
 
-            <div className="relative z-10 mt-2 h-[1.5px] w-24 bg-gradient-to-r from-transparent via-[#38BDF8] to-transparent" />
+            <div className="relative z-10 mt-1.5 h-[1.5px] w-20 bg-gradient-to-r from-transparent via-[#38BDF8] to-transparent" />
 
-            <p className="relative z-10 mt-2 text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-200/95">
+            <p className="relative z-10 mt-1.5 text-[9px] sm:text-[9.5px] font-semibold uppercase tracking-[0.16em] text-slate-200/95">
               VR Simulation Hub
             </p>
 
-            {/* Micro-pastille institutionnelle discrète */}
-            <span className="relative z-10 mt-2.5 inline-flex items-center gap-1.5 rounded-full border border-[#8B0E3E]/65 bg-[#8B0E3E]/30 px-2.5 py-0.5 text-[9px] sm:text-[10px] font-semibold tracking-wider text-rose-100">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#7DD3FC] shadow-[0_0_8px_#7DD3FC]" />
+            {/* Micro-pastille institutionnelle compacte */}
+            <span className="relative z-10 mt-1.5 inline-flex items-center gap-1 rounded-full border border-[#8B0E3E]/65 bg-[#8B0E3E]/30 px-2 py-0.5 text-[8.5px] font-semibold tracking-wider text-rose-100">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#7DD3FC] shadow-[0_0_6px_#7DD3FC]" />
               UVSQ · Simone Veil Santé
             </span>
           </div>
@@ -599,7 +619,7 @@ export default function AccueilCockpitPage() {
         {/* ===================================================================
             LES 4 BULLES EN ORBITE (Desktop/VR >= lg) & GRILLE 2x2 (< lg)
         =================================================================== */}
-        <div className="mt-8 grid w-full max-w-md sm:max-w-lg grid-cols-2 place-items-center gap-5 sm:gap-7 lg:mt-0 lg:contents">
+        <div className="mt-6 grid w-full max-w-sm sm:max-w-md grid-cols-2 place-items-center gap-4 sm:gap-5 lg:mt-0 lg:contents">
           {COCKPIT_ORBS.map((orb) => (
             <div
               key={orb.id}
@@ -627,32 +647,26 @@ export default function AccueilCockpitPage() {
         </div>
       </section>
 
-      {/* Accès rapides HUD discrets : Documentation & Paramètres */}
+      {/* Barre inférieure compacte : Documentation & Paramètres */}
       <nav
         aria-label="Accès rapides Documentation et Paramètres"
-        className="relative z-20 mt-6 lg:mt-1 flex items-center gap-2.5"
+        className="relative z-20 mt-4 lg:mt-0 shrink-0 flex items-center gap-2 py-1"
       >
         <Link
           href="/documentation"
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#38BDF8]/40 bg-[#041226]/78 px-3.5 py-1.5 text-[11px] font-semibold text-slate-100 backdrop-blur-xl transition-all hover:border-[#7DD3FC] hover:bg-[#082447]/90 hover:text-white hover:shadow-[0_0_18px_rgba(56,189,248,0.48)]"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#38BDF8]/40 bg-[#041226]/78 px-3 py-1 text-[11px] font-semibold text-slate-100 backdrop-blur-xl transition-all hover:border-[#7DD3FC] hover:bg-[#082447]/90 hover:text-white hover:shadow-[0_0_16px_rgba(56,189,248,0.48)]"
         >
           <BookOpen className="h-3.5 w-3.5 text-[#38BDF8]" />
           Documentation
         </Link>
         <Link
           href="/parametres"
-          className="inline-flex items-center gap-1.5 rounded-full border border-[#38BDF8]/40 bg-[#041226]/78 px-3.5 py-1.5 text-[11px] font-semibold text-slate-100 backdrop-blur-xl transition-all hover:border-[#7DD3FC] hover:bg-[#082447]/90 hover:text-white hover:shadow-[0_0_18px_rgba(56,189,248,0.48)]"
+          className="inline-flex items-center gap-1.5 rounded-full border border-[#38BDF8]/40 bg-[#041226]/78 px-3 py-1 text-[11px] font-semibold text-slate-100 backdrop-blur-xl transition-all hover:border-[#7DD3FC] hover:bg-[#082447]/90 hover:text-white hover:shadow-[0_0_16px_rgba(56,189,248,0.48)]"
         >
           <Settings className="h-3.5 w-3.5 text-[#38BDF8]" />
           Paramètres
         </Link>
       </nav>
-
-      {/* Fondu bas d'écran épuré */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-b from-transparent to-[#020814]"
-      />
     </div>
   );
 }
