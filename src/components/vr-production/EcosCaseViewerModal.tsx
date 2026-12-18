@@ -8,12 +8,14 @@ import {
   ClipboardCheck,
   Clock,
   Copy,
+  FileDown,
   FileText,
   Folder,
   Glasses,
   GraduationCap,
   Layers,
   ListChecks,
+  Loader2,
   MessageSquareText,
   Sparkles,
   Stethoscope,
@@ -27,9 +29,11 @@ import {
   ECOS_FOLDER_META,
 } from "@/lib/ecos/types";
 import {
+  ecosCaseToStecosStation,
   formatStecosToMarkdown,
   type StecosStation,
 } from "@/lib/ecos/stecos-generator";
+import { exportStationWithMediaToDocx } from "@/lib/ecos/docx-client";
 import { cn } from "@/lib/utils";
 
 type ViewerTab = "candidat" | "patient" | "grille" | "docimologie";
@@ -64,12 +68,15 @@ export function EcosCaseViewerModal({
 }: EcosCaseViewerModalProps) {
   const [activeTab, setActiveTab] = useState<ViewerTab>("candidat");
   const [copied, setCopied] = useState(false);
+  const [exportingDocx, setExportingDocx] = useState(false);
+  const [docxExported, setDocxExported] = useState(false);
 
   // Réinitialise l'onglet à chaque ouverture d'un nouveau cas ECOS
   useEffect(() => {
     if (ecosCase) {
       setActiveTab("candidat");
       setCopied(false);
+      setDocxExported(false);
     }
   }, [ecosCase]);
 
@@ -142,6 +149,21 @@ export function EcosCaseViewerModal({
     }
   };
 
+  const handleExportDocx = async () => {
+    if (exportingDocx) return;
+    setExportingDocx(true);
+    try {
+      const stationForExport = stecosStation ?? ecosCaseToStecosStation(ecosCase);
+      await exportStationWithMediaToDocx(stationForExport, ecosCase.id);
+      setDocxExported(true);
+      window.setTimeout(() => setDocxExported(false), 2500);
+    } catch {
+      // Ignore export errors
+    } finally {
+      setExportingDocx(false);
+    }
+  };
+
   const tabs: Array<{
     id: ViewerTab;
     label: string;
@@ -210,6 +232,23 @@ export function EcosCaseViewerModal({
           )}
 
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={exportingDocx}
+              onClick={() => void handleExportDocx()}
+              title="Télécharger cette station ECOS au format Word (.docx)"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#38BDF8]/40 bg-[#00A3E0]/20 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:border-[#38BDF8] hover:bg-[#00A3E0]/35 disabled:opacity-60"
+            >
+              {exportingDocx ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#7DD3FC]" />
+              ) : docxExported ? (
+                <Check className="h-3.5 w-3.5 text-emerald-300" />
+              ) : (
+                <FileDown className="h-3.5 w-3.5 text-[#7DD3FC]" />
+              )}
+              {docxExported ? "Word téléchargé" : "Exporter (.docx)"}
+            </button>
+
             <button
               type="button"
               onClick={() => void handleCopyStationText()}

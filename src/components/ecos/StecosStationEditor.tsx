@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   Copy,
   Download,
+  FileDown,
   FileText,
   Folder,
   Glasses,
@@ -46,6 +47,7 @@ import {
 import { formatSddCode } from "@/lib/vr-production/constants";
 import { formatAiModelBadge } from "@/lib/ai/provider";
 import { moveArrayItem } from "@/lib/ecos/reorder";
+import { exportStationWithMediaToDocx } from "@/lib/ecos/docx-client";
 import {
   detectMissingEcosSections,
   type CompletionSectionId,
@@ -103,6 +105,8 @@ export function StecosStationEditor({
 
   const [activeTab, setActiveTab] = useState<StecosTab>("informations");
   const [copied, setCopied] = useState(false);
+  const [exportingDocx, setExportingDocx] = useState(false);
+  const [docxExported, setDocxExported] = useState(false);
   const [sddQuery, setSddQuery] = useState(
     station.informations_et_liens.sdd_numero > 0
       ? `${station.informations_et_liens.sdd_code || formatSddCode(station.informations_et_liens.sdd_numero)} — ${station.informations_et_liens.sdd_intitule}`
@@ -321,6 +325,20 @@ export function StecosStationEditor({
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadDocx = async () => {
+    if (exportingDocx) return;
+    setExportingDocx(true);
+    try {
+      await exportStationWithMediaToDocx(station, station.savedCaseId);
+      setDocxExported(true);
+      window.setTimeout(() => setDocxExported(false), 2500);
+    } catch {
+      // Silencieux : l'utilisateur peut réessayer
+    } finally {
+      setExportingDocx(false);
+    }
   };
 
   // Helpers de mise à jour des sous-structures
@@ -674,6 +692,23 @@ export function StecosStationEditor({
               </select>
             </label>
           )}
+
+          <button
+            type="button"
+            disabled={exportingDocx}
+            onClick={() => void handleDownloadDocx()}
+            title="Télécharger la fiche ECOS complète au format Microsoft Word (.docx)"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs font-semibold text-blue-900 transition hover:border-blue-400 hover:bg-blue-100/80 disabled:opacity-60"
+          >
+            {exportingDocx ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-700" />
+            ) : docxExported ? (
+              <Check className="h-3.5 w-3.5 text-emerald-600" />
+            ) : (
+              <FileDown className="h-3.5 w-3.5 text-blue-700" />
+            )}
+            {docxExported ? "Word téléchargé !" : "Exporter (.docx)"}
+          </button>
 
           <button
             type="button"
