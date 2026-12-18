@@ -33,6 +33,8 @@ import {
   type EcosCriterionItem,
   type StructuredEcosDraft,
 } from "@/lib/ecos/types";
+import { moveArrayItem } from "@/lib/ecos/reorder";
+import { ReorderControls } from "@/components/ecos/ReorderControls";
 import {
   OFFICIAL_R2C_SDD_CATALOG,
   normalizeSearchText,
@@ -49,6 +51,7 @@ interface EcosCaseEditorProps {
   onChange: (next: StructuredEcosDraft) => void;
   onSaveToDatabase: () => Promise<void>;
   onCreateVrScenario: () => Promise<void>;
+  onOpenStecosEditor?: () => void;
   onClose: () => void;
   saving: boolean;
   creatingVr: boolean;
@@ -60,6 +63,7 @@ export function EcosCaseEditor({
   onChange,
   onSaveToDatabase,
   onCreateVrScenario,
+  onOpenStecosEditor,
   onClose,
   saving,
   creatingVr,
@@ -69,6 +73,9 @@ export function EcosCaseEditor({
     onChange(next);
   };
   const [activeTab, setActiveTab] = useState<EditorTab>("candidat");
+  const [armedDragIndex, setArmedDragIndex] = useState<number | null>(null);
+  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   const [sddQuery, setSddQuery] = useState(
     draft.sdd_number ? `${draft.sdd_code} — ${draft.sdd_title}` : ""
   );
@@ -156,6 +163,20 @@ export function EcosCaseEditor({
     });
   };
 
+  const moveCriterion = (fromIndex: number, toIndex: number) => {
+    if (readOnly) return;
+    safeChange({
+      ...draft,
+      examiner_grid: moveArrayItem(draft.examiner_grid, fromIndex, toIndex),
+    });
+  };
+
+  const clearDragState = () => {
+    setArmedDragIndex(null);
+    setDraggingIndex(null);
+    setDragOverIndex(null);
+  };
+
   const handlePrint = () => {
     window.print();
   };
@@ -217,6 +238,17 @@ export function EcosCaseEditor({
 
             {!readOnly && (
               <>
+                {onOpenStecosEditor && (
+                  <button
+                    type="button"
+                    onClick={onOpenStecosEditor}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-violet-300 bg-violet-50 px-3.5 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-100"
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Éditeur STECOS complet
+                  </button>
+                )}
+
                 <button
                   type="button"
                   disabled={creatingVr}
@@ -769,105 +801,167 @@ export function EcosCaseEditor({
               </div>
 
               <div className="space-y-3">
-                {draft.examiner_grid.map((item, idx) => (
-                  <div
-                    key={item.id}
-                    className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]/80 p-3.5 space-y-2.5"
-                  >
-                    <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-12">
-                      <div className="lg:col-span-5">
-                        <input
-                          type="text"
-                          readOnly={readOnly}
-                          value={item.criterion}
-                          onChange={(e) =>
-                            updateCriterion(item.id, {
-                              criterion: e.target.value,
-                            })
-                          }
-                          placeholder={`Critère #${idx + 1} observable…`}
-                          className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1E36] focus:border-[#00A3E0] focus:outline-none"
-                        />
+                {draft.examiner_grid.map((item, idx) => {
+                  const isDraggingRow = draggingIndex === idx;
+                  const isOverRow =
+                    dragOverIndex === idx && draggingIndex !== idx;
+
+                  return (
+                    <div
+                      key={item.id}
+                      draggable={!readOnly && armedDragIndex === idx}
+                      onDragStart={(e) => {
+                        if (readOnly) return;
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", String(idx));
+                        setDraggingIndex(idx);
+                      }}
+                      onDragOver={(e) => {
+                        if (readOnly || draggingIndex === null) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "move";
+                        if (dragOverIndex !== idx) {
+                          setDragOverIndex(idx);
+                        }
+                      }}
+                      onDrop={(e) => {
+                        if (readOnly || draggingIndex === null) return;
+                        e.preventDefault();
+                        if (draggingIndex !== idx) {
+                          moveCriterion(draggingIndex, idx);
+                        }
+                        clearDragState();
+                      }}
+                      onDragEnd={clearDragState}
+                      className={cn(
+                        "rounded-xl border bg-[#F8FAFC]/80 p-3.5 space-y-2.5 transition",
+                        isOverRow
+                          ? "border-[#00A3E0] ring-2 ring-[#00A3E0]/35"
+                          : "border-[#E2E8F0]",
+                        isDraggingRow && "opacity-55"
+                      )}
+                    >
+                      <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {!readOnly && (
+                            <ReorderControls
+                              index={idx}
+                              total={draft.examiner_grid.length}
+                              itemLabel={`le critère ${idx + 1}`}
+                              onMoveUp={() => moveCriterion(idx, idx - 1)}
+                              onMoveDown={() => moveCriterion(idx, idx + 1)}
+                              onDragHandleMouseDown={() =>
+                                setArmedDragIndex(idx)
+                              }
+                              onDragHandleMouseUp={() =>
+                                setArmedDragIndex(null)
+                              }
+                            />
+                          )}
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#0B1E36] font-mono text-[10px] font-bold text-[#38BDF8]">
+                            {idx + 1}
+                          </span>
+                        </div>
+
+                        <div className="grid flex-1 grid-cols-1 gap-2.5 lg:grid-cols-12">
+                          <div className="lg:col-span-5">
+                            <input
+                              type="text"
+                              readOnly={readOnly}
+                              value={item.criterion}
+                              onChange={(e) =>
+                                updateCriterion(item.id, {
+                                  criterion: e.target.value,
+                                })
+                              }
+                              placeholder={`Critère #${idx + 1} observable…`}
+                              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1E36] focus:border-[#00A3E0] focus:outline-none"
+                            />
+                          </div>
+
+                          <div className="lg:col-span-3">
+                            <select
+                              disabled={readOnly}
+                              value={item.competence}
+                              onChange={(e) =>
+                                updateCriterion(item.id, {
+                                  competence: e.target.value as EcosCompetence,
+                                })
+                              }
+                              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#334155] focus:border-[#00A3E0] focus:outline-none disabled:cursor-default disabled:opacity-90"
+                            >
+                              {ECOS_COMPETENCES.map((c) => (
+                                <option key={c} value={c}>
+                                  {c}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="lg:col-span-2">
+                            <select
+                              disabled={readOnly}
+                              value={item.type}
+                              onChange={(e) =>
+                                updateCriterion(item.id, {
+                                  type: e.target.value as "binaire" | "points",
+                                })
+                              }
+                              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#334155] focus:border-[#00A3E0] focus:outline-none disabled:cursor-default disabled:opacity-90"
+                            >
+                              <option value="binaire">OUI / NON</option>
+                              <option value="points">Points pondérés</option>
+                            </select>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 lg:col-span-2">
+                            <input
+                              type="number"
+                              readOnly={readOnly}
+                              step="0.5"
+                              min="0"
+                              max="20"
+                              value={item.points}
+                              onChange={(e) =>
+                                updateCriterion(item.id, {
+                                  points:
+                                    Number.parseFloat(e.target.value) || 0,
+                                })
+                              }
+                              className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B1E36] focus:border-[#00A3E0] focus:outline-none"
+                            />
+                            <span className="text-[11px] text-[#64748B]">
+                              pts
+                            </span>
+                            {!readOnly && (
+                              <button
+                                type="button"
+                                onClick={() => removeCriterion(item.id)}
+                                aria-label="Supprimer ce critère"
+                                className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-red-50 hover:text-red-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
 
-                      <div className="lg:col-span-3">
-                        <select
-                          disabled={readOnly}
-                          value={item.competence}
-                          onChange={(e) =>
-                            updateCriterion(item.id, {
-                              competence: e.target.value as EcosCompetence,
-                            })
-                          }
-                          className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#334155] focus:border-[#00A3E0] focus:outline-none disabled:cursor-default disabled:opacity-90"
-                        >
-                          {ECOS_COMPETENCES.map((c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="lg:col-span-2">
-                        <select
-                          disabled={readOnly}
-                          value={item.type}
-                          onChange={(e) =>
-                            updateCriterion(item.id, {
-                              type: e.target.value as "binaire" | "points",
-                            })
-                          }
-                          className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs text-[#334155] focus:border-[#00A3E0] focus:outline-none disabled:cursor-default disabled:opacity-90"
-                        >
-                          <option value="binaire">OUI / NON</option>
-                          <option value="points">Points pondérés</option>
-                        </select>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 lg:col-span-2">
-                        <input
-                          type="number"
-                          readOnly={readOnly}
-                          step="0.5"
-                          min="0"
-                          max="20"
-                          value={item.points}
-                          onChange={(e) =>
-                            updateCriterion(item.id, {
-                              points: Number.parseFloat(e.target.value) || 0,
-                            })
-                          }
-                          className="w-full rounded-lg border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-bold text-[#0B1E36] focus:border-[#00A3E0] focus:outline-none"
-                        />
-                        <span className="text-[11px] text-[#64748B]">pts</span>
-                        {!readOnly && (
-                          <button
-                            type="button"
-                            onClick={() => removeCriterion(item.id)}
-                            aria-label="Supprimer ce critère"
-                            className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-red-50 hover:text-red-600"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
+                      <input
+                        type="text"
+                        readOnly={readOnly}
+                        value={item.expected_detail}
+                        onChange={(e) =>
+                          updateCriterion(item.id, {
+                            expected_detail: e.target.value,
+                          })
+                        }
+                        placeholder="Attendu précis de l'examinateur pour valider le critère…"
+                        className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs text-[#475569] focus:border-[#00A3E0] focus:outline-none"
+                      />
                     </div>
-
-                    <input
-                      type="text"
-                      readOnly={readOnly}
-                      value={item.expected_detail}
-                      onChange={(e) =>
-                        updateCriterion(item.id, {
-                          expected_detail: e.target.value,
-                        })
-                      }
-                      placeholder="Attendu précis de l'examinateur pour valider le critère…"
-                      className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs text-[#475569] focus:border-[#00A3E0] focus:outline-none"
-                    />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -1103,10 +1197,12 @@ export function EcosCaseEditor({
               </tr>
             </thead>
             <tbody>
-              {draft.examiner_grid.map((c) => (
+              {draft.examiner_grid.map((c, idx) => (
                 <tr key={c.id}>
                   <td className="border border-[#CBD5E1] p-2">
-                    <div className="font-semibold">{c.criterion}</div>
+                    <div className="font-semibold">
+                      {idx + 1}. {c.criterion}
+                    </div>
                     {c.expected_detail && (
                       <div className="text-[10px] text-[#475569]">
                         {c.expected_detail}

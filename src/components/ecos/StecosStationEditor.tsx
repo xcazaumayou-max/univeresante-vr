@@ -34,10 +34,13 @@ import {
   type StecosStation,
 } from "@/lib/ecos/stecos-generator";
 import { formatAiModelBadge } from "@/lib/ai/provider";
+import { moveArrayItem } from "@/lib/ecos/reorder";
 import { AiFallbackNotice } from "@/components/ai/AiFallbackNotice";
+import { ReorderControls } from "@/components/ecos/ReorderControls";
 import { cn } from "@/lib/utils";
 
 type StecosTab = "informations" | "synopsis" | "grille";
+type DragSection = "ps" | "clinical" | "comm";
 
 interface StecosStationEditorProps {
   station: StecosStation;
@@ -63,6 +66,18 @@ export function StecosStationEditor({
 }: StecosStationEditorProps) {
   const [activeTab, setActiveTab] = useState<StecosTab>("informations");
   const [copied, setCopied] = useState(false);
+  const [armedDrag, setArmedDrag] = useState<{
+    section: DragSection;
+    index: number;
+  } | null>(null);
+  const [dragging, setDragging] = useState<{
+    section: DragSection;
+    index: number;
+  } | null>(null);
+  const [dragOver, setDragOver] = useState<{
+    section: DragSection;
+    index: number;
+  } | null>(null);
 
   const { informations_et_liens: info, synopsis, grille_evaluation: grille } =
     station;
@@ -198,6 +213,16 @@ export function StecosStationEditor({
     });
   };
 
+  const moveConditionalRow = (fromIndex: number, toIndex: number) => {
+    updatePs({
+      tableau_conditionnel: moveArrayItem(
+        synopsis.participant_standardise.tableau_conditionnel,
+        fromIndex,
+        toIndex
+      ),
+    });
+  };
+
   const updateClinicalItem = (
     id: string,
     patch: Partial<StecosClinicalItem>
@@ -237,6 +262,20 @@ export function StecosStationEditor({
         ...grille,
         aptitudes_cliniques: grille.aptitudes_cliniques.filter(
           (item) => item.id !== id
+        ),
+      },
+    });
+  };
+
+  const moveClinicalItem = (fromIndex: number, toIndex: number) => {
+    onChange({
+      ...station,
+      grille_evaluation: {
+        ...grille,
+        aptitudes_cliniques: moveArrayItem(
+          grille.aptitudes_cliniques,
+          fromIndex,
+          toIndex
         ),
       },
     });
@@ -288,6 +327,40 @@ export function StecosStationEditor({
         ),
       },
     });
+  };
+
+  const moveCommItem = (fromIndex: number, toIndex: number) => {
+    onChange({
+      ...station,
+      grille_evaluation: {
+        ...grille,
+        communication_attitudes: moveArrayItem(
+          grille.communication_attitudes,
+          fromIndex,
+          toIndex
+        ),
+      },
+    });
+  };
+
+  const clearDragState = () => {
+    setArmedDrag(null);
+    setDragging(null);
+    setDragOver(null);
+  };
+
+  const handleSectionDrop = (section: DragSection, targetIndex: number) => {
+    if (!dragging || dragging.section !== section) {
+      clearDragState();
+      return;
+    }
+    if (dragging.index !== targetIndex) {
+      if (section === "ps") moveConditionalRow(dragging.index, targetIndex);
+      else if (section === "clinical")
+        moveClinicalItem(dragging.index, targetIndex);
+      else moveCommItem(dragging.index, targetIndex);
+    }
+    clearDragState();
   };
 
   const updateGlobalDescriptor = (score: number, descripteur: string) => {
@@ -860,45 +933,105 @@ export function StecosStationEditor({
 
                 <div className="space-y-2">
                   {synopsis.participant_standardise.tableau_conditionnel.map(
-                    (row) => (
-                      <div
-                        key={row.id}
-                        className="grid grid-cols-1 gap-2 rounded-xl border border-[#E2E8F0] bg-white p-2.5 md:grid-cols-12"
-                      >
-                        <input
-                          type="text"
-                          value={row.action_question_etudiant}
-                          onChange={(e) =>
-                            updateConditionalRow(row.id, {
-                              action_question_etudiant: e.target.value,
-                            })
+                    (row, idx) => {
+                      const totalRows =
+                        synopsis.participant_standardise.tableau_conditionnel
+                          .length;
+                      const isDraggingRow =
+                        dragging?.section === "ps" && dragging.index === idx;
+                      const isOverRow =
+                        dragOver?.section === "ps" &&
+                        dragOver.index === idx &&
+                        dragging?.index !== idx;
+
+                      return (
+                        <div
+                          key={row.id}
+                          draggable={
+                            armedDrag?.section === "ps" &&
+                            armedDrag.index === idx
                           }
-                          placeholder="Si l'étudiant demande / fait…"
-                          className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#0B1E36] focus:border-[#00A3E0] focus:bg-white focus:outline-none md:col-span-5"
-                        />
-                        <input
-                          type="text"
-                          value={row.reaction_reponse_ps}
-                          onChange={(e) =>
-                            updateConditionalRow(row.id, {
-                              reaction_reponse_ps: e.target.value,
-                            })
-                          }
-                          placeholder="Réponse / réaction du PS…"
-                          className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#0B1E36] focus:border-[#00A3E0] focus:bg-white focus:outline-none md:col-span-6"
-                        />
-                        <div className="flex items-center justify-end md:col-span-1">
+                          onDragStart={(e) => {
+                            e.dataTransfer.effectAllowed = "move";
+                            e.dataTransfer.setData("text/plain", String(idx));
+                            setDragging({ section: "ps", index: idx });
+                          }}
+                          onDragOver={(e) => {
+                            if (dragging?.section !== "ps") return;
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = "move";
+                            if (dragOver?.index !== idx) {
+                              setDragOver({ section: "ps", index: idx });
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            handleSectionDrop("ps", idx);
+                          }}
+                          onDragEnd={clearDragState}
+                          className={cn(
+                            "flex flex-col gap-2 rounded-xl border bg-white p-2.5 transition md:flex-row md:items-center",
+                            isOverRow
+                              ? "border-[#00A3E0] ring-2 ring-[#00A3E0]/35"
+                              : "border-[#E2E8F0]",
+                            isDraggingRow && "opacity-55"
+                          )}
+                        >
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <ReorderControls
+                              index={idx}
+                              total={totalRows}
+                              itemLabel={`la ligne ${idx + 1} du tableau conditionnel`}
+                              onMoveUp={() =>
+                                moveConditionalRow(idx, idx - 1)
+                              }
+                              onMoveDown={() =>
+                                moveConditionalRow(idx, idx + 1)
+                              }
+                              onDragHandleMouseDown={() =>
+                                setArmedDrag({ section: "ps", index: idx })
+                              }
+                              onDragHandleMouseUp={() => setArmedDrag(null)}
+                            />
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#FDF2F6] font-mono text-[10px] font-bold text-[#8B0E3E] ring-1 ring-[#8B0E3E]/20">
+                              {idx + 1}
+                            </span>
+                          </div>
+                          <div className="grid flex-1 grid-cols-1 gap-2 md:grid-cols-2">
+                            <input
+                              type="text"
+                              value={row.action_question_etudiant}
+                              onChange={(e) =>
+                                updateConditionalRow(row.id, {
+                                  action_question_etudiant: e.target.value,
+                                })
+                              }
+                              placeholder="Si l'étudiant demande / fait…"
+                              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#0B1E36] focus:border-[#00A3E0] focus:bg-white focus:outline-none"
+                            />
+                            <input
+                              type="text"
+                              value={row.reaction_reponse_ps}
+                              onChange={(e) =>
+                                updateConditionalRow(row.id, {
+                                  reaction_reponse_ps: e.target.value,
+                                })
+                              }
+                              placeholder="Réponse / réaction du PS…"
+                              className="w-full rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1.5 text-xs text-[#0B1E36] focus:border-[#00A3E0] focus:bg-white focus:outline-none"
+                            />
+                          </div>
                           <button
                             type="button"
                             onClick={() => removeConditionalRow(row.id)}
                             aria-label="Supprimer cette ligne"
-                            className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-red-50 hover:text-red-600"
+                            className="self-end rounded-lg p-1.5 text-[#94A3B8] hover:bg-red-50 hover:text-red-600 md:self-auto"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
-                      </div>
-                    )
+                      );
+                    }
                   )}
                 </div>
               </div>
@@ -1032,52 +1165,101 @@ export function StecosStationEditor({
               </div>
 
               <div className="space-y-2.5">
-                {grille.aptitudes_cliniques.map((item, idx) => (
-                  <div
-                    key={item.id}
-                    className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]/80 p-3 space-y-2"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#0B1E36] font-mono text-[10px] font-bold text-[#38BDF8]">
-                        {idx + 1}
-                      </span>
+                {grille.aptitudes_cliniques.map((item, idx) => {
+                  const isDraggingRow =
+                    dragging?.section === "clinical" &&
+                    dragging.index === idx;
+                  const isOverRow =
+                    dragOver?.section === "clinical" &&
+                    dragOver.index === idx &&
+                    dragging?.index !== idx;
+
+                  return (
+                    <div
+                      key={item.id}
+                      draggable={
+                        armedDrag?.section === "clinical" &&
+                        armedDrag.index === idx
+                      }
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", String(idx));
+                        setDragging({ section: "clinical", index: idx });
+                      }}
+                      onDragOver={(e) => {
+                        if (dragging?.section !== "clinical") return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "move";
+                        if (dragOver?.index !== idx) {
+                          setDragOver({ section: "clinical", index: idx });
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        handleSectionDrop("clinical", idx);
+                      }}
+                      onDragEnd={clearDragState}
+                      className={cn(
+                        "rounded-xl border bg-[#F8FAFC]/80 p-3 space-y-2 transition",
+                        isOverRow
+                          ? "border-[#00A3E0] ring-2 ring-[#00A3E0]/35"
+                          : "border-[#E2E8F0]",
+                        isDraggingRow && "opacity-55"
+                      )}
+                    >
+                      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                        <ReorderControls
+                          index={idx}
+                          total={clinicalCount}
+                          itemLabel={`l'item clinique ${idx + 1}`}
+                          onMoveUp={() => moveClinicalItem(idx, idx - 1)}
+                          onMoveDown={() => moveClinicalItem(idx, idx + 1)}
+                          onDragHandleMouseDown={() =>
+                            setArmedDrag({ section: "clinical", index: idx })
+                          }
+                          onDragHandleMouseUp={() => setArmedDrag(null)}
+                        />
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#0B1E36] font-mono text-[10px] font-bold text-[#38BDF8]">
+                          {idx + 1}
+                        </span>
+                        <input
+                          type="text"
+                          value={item.libelle}
+                          onChange={(e) =>
+                            updateClinicalItem(item.id, {
+                              libelle: e.target.value,
+                            })
+                          }
+                          placeholder="Verbe d'action + comportement clinique observable…"
+                          className="min-w-0 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1E36] focus:border-[#00A3E0] focus:outline-none"
+                        />
+                        <span className="hidden shrink-0 rounded bg-emerald-50 px-2 py-1 font-mono text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200 sm:inline">
+                          0 / 1 pt
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeClinicalItem(item.id)}
+                          aria-label="Supprimer cet item clinique"
+                          className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
                       <input
                         type="text"
-                        value={item.libelle}
+                        value={item.criteres_acceptation}
                         onChange={(e) =>
                           updateClinicalItem(item.id, {
-                            libelle: e.target.value,
+                            criteres_acceptation: e.target.value,
                           })
                         }
-                        placeholder="Verbe d'action + comportement clinique observable…"
-                        className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0B1E36] focus:border-[#00A3E0] focus:outline-none"
+                        placeholder="Critères d'acceptation précis pour valider Observé (1)…"
+                        className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs text-[#475569] focus:border-[#00A3E0] focus:outline-none"
                       />
-                      <span className="hidden shrink-0 rounded bg-emerald-50 px-2 py-1 font-mono text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200 sm:inline">
-                        0 / 1 pt
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => removeClinicalItem(item.id)}
-                        aria-label="Supprimer cet item clinique"
-                        className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
                     </div>
-
-                    <input
-                      type="text"
-                      value={item.criteres_acceptation}
-                      onChange={(e) =>
-                        updateClinicalItem(item.id, {
-                          criteres_acceptation: e.target.value,
-                        })
-                      }
-                      placeholder="Critères d'acceptation précis pour valider Observé (1)…"
-                      className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs text-[#475569] focus:border-[#00A3E0] focus:outline-none"
-                    />
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -1105,63 +1287,111 @@ export function StecosStationEditor({
               </div>
 
               <div className="space-y-3">
-                {grille.communication_attitudes.map((item, idx) => (
-                  <div
-                    key={item.id}
-                    className="rounded-xl border border-[#8B0E3E]/20 bg-[#FDF2F6]/30 p-3.5 space-y-3"
-                  >
-                    <div className="flex items-center gap-2">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#8B0E3E] font-mono text-[10px] font-bold text-white">
-                        C{idx + 1}
-                      </span>
-                      <input
-                        type="text"
-                        value={item.libelle}
-                        onChange={(e) =>
-                          updateCommItem(item.id, { libelle: e.target.value })
-                        }
-                        placeholder="Aptitude de communication…"
-                        className="w-full rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-bold text-[#0B1E36] focus:border-[#00A3E0] focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeCommItem(item.id)}
-                        aria-label="Supprimer cet élément de communication"
-                        className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
+                {grille.communication_attitudes.map((item, idx) => {
+                  const isDraggingRow =
+                    dragging?.section === "comm" && dragging.index === idx;
+                  const isOverRow =
+                    dragOver?.section === "comm" &&
+                    dragOver.index === idx &&
+                    dragging?.index !== idx;
 
-                    <div className="grid grid-cols-1 gap-2 md:grid-cols-5">
-                      {(
-                        [
-                          { key: "niveau_0", label: "0" },
-                          { key: "niveau_0_25", label: "0,25" },
-                          { key: "niveau_0_5", label: "0,5" },
-                          { key: "niveau_0_75", label: "0,75" },
-                          { key: "niveau_1", label: "1" },
-                        ] as const
-                      ).map((lvl) => (
-                        <div key={lvl.key}>
-                          <span className="mb-1 block font-mono text-[10px] font-bold text-[#8B0E3E]">
-                            Niveau {lvl.label}
-                          </span>
-                          <textarea
-                            rows={3}
-                            value={item[lvl.key]}
-                            onChange={(e) =>
-                              updateCommItem(item.id, {
-                                [lvl.key]: e.target.value,
-                              })
-                            }
-                            className="w-full rounded-lg border border-[#E2E8F0] bg-white p-2 text-[11px] leading-snug text-[#334155] focus:border-[#00A3E0] focus:outline-none"
-                          />
-                        </div>
-                      ))}
+                  return (
+                    <div
+                      key={item.id}
+                      draggable={
+                        armedDrag?.section === "comm" &&
+                        armedDrag.index === idx
+                      }
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", String(idx));
+                        setDragging({ section: "comm", index: idx });
+                      }}
+                      onDragOver={(e) => {
+                        if (dragging?.section !== "comm") return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "move";
+                        if (dragOver?.index !== idx) {
+                          setDragOver({ section: "comm", index: idx });
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        handleSectionDrop("comm", idx);
+                      }}
+                      onDragEnd={clearDragState}
+                      className={cn(
+                        "rounded-xl border bg-[#FDF2F6]/30 p-3.5 space-y-3 transition",
+                        isOverRow
+                          ? "border-[#8B0E3E] ring-2 ring-[#8B0E3E]/30"
+                          : "border-[#8B0E3E]/20",
+                        isDraggingRow && "opacity-55"
+                      )}
+                    >
+                      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                        <ReorderControls
+                          index={idx}
+                          total={commCount}
+                          itemLabel={`l'élément de communication C${idx + 1}`}
+                          onMoveUp={() => moveCommItem(idx, idx - 1)}
+                          onMoveDown={() => moveCommItem(idx, idx + 1)}
+                          onDragHandleMouseDown={() =>
+                            setArmedDrag({ section: "comm", index: idx })
+                          }
+                          onDragHandleMouseUp={() => setArmedDrag(null)}
+                        />
+                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[#8B0E3E] font-mono text-[10px] font-bold text-white">
+                          C{idx + 1}
+                        </span>
+                        <input
+                          type="text"
+                          value={item.libelle}
+                          onChange={(e) =>
+                            updateCommItem(item.id, { libelle: e.target.value })
+                          }
+                          placeholder="Aptitude de communication…"
+                          className="min-w-0 flex-1 rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-bold text-[#0B1E36] focus:border-[#00A3E0] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeCommItem(item.id)}
+                          aria-label="Supprimer cet élément de communication"
+                          className="rounded-lg p-1.5 text-[#94A3B8] hover:bg-red-50 hover:text-red-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 md:grid-cols-5">
+                        {(
+                          [
+                            { key: "niveau_0", label: "0" },
+                            { key: "niveau_0_25", label: "0,25" },
+                            { key: "niveau_0_5", label: "0,5" },
+                            { key: "niveau_0_75", label: "0,75" },
+                            { key: "niveau_1", label: "1" },
+                          ] as const
+                        ).map((lvl) => (
+                          <div key={lvl.key}>
+                            <span className="mb-1 block font-mono text-[10px] font-bold text-[#8B0E3E]">
+                              Niveau {lvl.label}
+                            </span>
+                            <textarea
+                              rows={3}
+                              value={item[lvl.key]}
+                              onChange={(e) =>
+                                updateCommItem(item.id, {
+                                  [lvl.key]: e.target.value,
+                                })
+                              }
+                              className="w-full rounded-lg border border-[#E2E8F0] bg-white p-2 text-[11px] leading-snug text-[#334155] focus:border-[#00A3E0] focus:outline-none"
+                            />
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 

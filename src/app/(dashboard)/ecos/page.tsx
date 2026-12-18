@@ -17,6 +17,7 @@ import { useGeminiSettings } from "@/lib/gemini/settings";
 import {
   getItemCompetences,
   getSddFamilyByNumber,
+  inferEcosCaseFolder,
   isActiveVrScenario,
   normalizeEcosCompetence,
   normalizeEcosCompetencesList,
@@ -170,6 +171,28 @@ export default function EcosPage() {
   } | null>(null);
 
   const activeDraft = drafts[activeDraftIndex] ?? null;
+
+  const activeSavedStecosStation = useMemo<StecosStation | null>(() => {
+    if (!activeDraft?.id) return null;
+    const matched = cases.find((c) => c.id === activeDraft.id);
+    if (!matched) return null;
+    const analysis = (matched.ai_analysis ?? {}) as Record<string, unknown>;
+    const candidate = analysis.stecos_station;
+    if (
+      candidate &&
+      typeof candidate === "object" &&
+      "informations_et_liens" in candidate &&
+      "synopsis" in candidate &&
+      "grille_evaluation" in candidate
+    ) {
+      return {
+        ...(candidate as StecosStation),
+        savedCaseId: matched.id,
+        folder: inferEcosCaseFolder(matched),
+      };
+    }
+    return null;
+  }, [activeDraft?.id, cases]);
 
   const showToast = useCallback((type: "success" | "error", text: string) => {
     setToast({ type, text });
@@ -1472,6 +1495,15 @@ export default function EcosPage() {
           onChange={handleUpdateActiveDraft}
           onSaveToDatabase={handleSaveSingleActive}
           onCreateVrScenario={handleCreateVrScenario}
+          onOpenStecosEditor={
+            isAdmin && activeSavedStecosStation
+              ? () => {
+                  setGeneratedStation(activeSavedStecosStation);
+                  setWorkspaceTab("generate");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }
+              : undefined
+          }
           onClose={closeEditorSession}
           saving={savingCase}
           creatingVr={creatingVr}
