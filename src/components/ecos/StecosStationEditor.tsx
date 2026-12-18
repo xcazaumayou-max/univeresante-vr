@@ -46,7 +46,9 @@ import {
 import { formatSddCode } from "@/lib/vr-production/constants";
 import { formatAiModelBadge } from "@/lib/ai/provider";
 import { moveArrayItem } from "@/lib/ecos/reorder";
+import type { CompletionSectionId } from "@/lib/ecos/stecos-completer";
 import { AiFallbackNotice } from "@/components/ai/AiFallbackNotice";
+import { EcosCompletionAssistant } from "@/components/ecos/EcosCompletionAssistant";
 import { ReorderControls } from "@/components/ecos/ReorderControls";
 import { cn } from "@/lib/utils";
 
@@ -116,9 +118,107 @@ export function StecosStationEditor({
     section: DragSection;
     index: number;
   } | null>(null);
+  const [suggestedSections, setSuggestedSections] = useState<
+    Partial<Record<CompletionSectionId, StecosStation>>
+  >({});
 
   const { informations_et_liens: info, synopsis, grille_evaluation: grille } =
     station;
+
+  useEffect(() => {
+    setSuggestedSections({});
+  }, [station.clientKey, station.savedCaseId]);
+
+  const handleApplyCompletion = (
+    nextStation: StecosStation,
+    appliedSections: CompletionSectionId[],
+    snapshotBefore: StecosStation
+  ) => {
+    setSuggestedSections((prev) => {
+      const next = { ...prev };
+      appliedSections.forEach((sec) => {
+        if (!next[sec]) {
+          next[sec] = snapshotBefore;
+        }
+      });
+      return next;
+    });
+    safeChange(nextStation);
+  };
+
+  const handleRevertSuggestedSection = (sectionId: CompletionSectionId) => {
+    const snap = suggestedSections[sectionId];
+    if (!snap) return;
+
+    let reverted: StecosStation = station;
+    if (sectionId === "communication") {
+      reverted = {
+        ...station,
+        grille_evaluation: {
+          ...station.grille_evaluation,
+          communication_attitudes: snap.grille_evaluation.communication_attitudes,
+        },
+      };
+    } else if (sectionId === "performance_globale") {
+      reverted = {
+        ...station,
+        grille_evaluation: {
+          ...station.grille_evaluation,
+          performance_globale: snap.grille_evaluation.performance_globale,
+        },
+      };
+    } else if (sectionId === "consignes") {
+      reverted = {
+        ...station,
+        synopsis: {
+          ...station.synopsis,
+          etudiant: snap.synopsis.etudiant,
+          examinateur: snap.synopsis.examinateur,
+        },
+      };
+    } else if (sectionId === "participant_standardise") {
+      reverted = {
+        ...station,
+        synopsis: {
+          ...station.synopsis,
+          participant_standardise: snap.synopsis.participant_standardise,
+        },
+      };
+    } else if (sectionId === "metadonnees") {
+      reverted = {
+        ...station,
+        informations_et_liens: snap.informations_et_liens,
+        references_francaises: snap.references_francaises,
+      };
+    }
+
+    setSuggestedSections((prev) => {
+      const next = { ...prev };
+      delete next[sectionId];
+      return next;
+    });
+    safeChange(reverted);
+  };
+
+  const renderSuggestedPill = (sectionId: CompletionSectionId) => {
+    if (!suggestedSections[sectionId]) return null;
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-100 px-2.5 py-0.5 text-[10.5px] font-bold text-violet-800 ring-1 ring-violet-200">
+        <Sparkles className="h-3 w-3" />
+        Suggéré par l&apos;IA
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={() => handleRevertSuggestedSection(sectionId)}
+            title="Annuler le remplissage suggéré pour cette section"
+            className="ml-0.5 rounded px-1 text-[10px] font-semibold text-violet-700 underline-offset-2 hover:bg-violet-200/70 hover:text-red-700 hover:underline"
+          >
+            Effacer
+          </button>
+        )}
+      </span>
+    );
+  };
 
   useEffect(() => {
     setSddQuery(
@@ -650,6 +750,15 @@ export function StecosStationEditor({
         </div>
       )}
 
+      {/* Complétion intelligente optionnelle des rubriques manquantes (éditeurs uniquement) */}
+      {!readOnly && (
+        <EcosCompletionAssistant
+          station={station}
+          onApplyStation={handleApplyCompletion}
+          onNavigateTab={(tab) => setActiveTab(tab)}
+        />
+      )}
+
       {/* Onglets internes : Informations & Liens / Synopsis / Grille d'évaluation */}
       <div className="flex overflow-x-auto border-b border-[#E2E8F0] bg-[#F8FAFC]/70 px-5 sm:px-6">
         {[
@@ -699,6 +808,11 @@ export function StecosStationEditor({
       <div className="p-5 sm:p-6">
         {activeTab === "informations" && (
           <div className="space-y-4">
+            {suggestedSections.metadonnees && (
+              <div className="flex items-center justify-between gap-2">
+                {renderSuggestedPill("metadonnees")}
+              </div>
+            )}
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
               <div className="lg:col-span-7">
                 <label className="mb-1.5 block text-xs font-semibold text-[#0B1E36]">
@@ -911,9 +1025,12 @@ export function StecosStationEditor({
           <div className="space-y-6">
             {/* A. Étudiant évalué */}
             <div className="rounded-2xl border border-[#00A3E0]/25 bg-[#EEF9FE]/30 p-4 sm:p-5 space-y-4">
-              <div className="flex items-center gap-2 font-display text-sm font-bold text-[#0B1E36]">
-                <FileText className="h-4 w-4 text-[#00A3E0]" />
-                Étudiant évalué (Vignette porte — 8 minutes, lecture incluse)
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-display text-sm font-bold text-[#0B1E36]">
+                  <FileText className="h-4 w-4 text-[#00A3E0]" />
+                  Étudiant évalué (Vignette porte — {durationMinutes} minutes, lecture incluse)
+                </div>
+                {renderSuggestedPill("consignes")}
               </div>
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -1032,9 +1149,12 @@ export function StecosStationEditor({
             {/* C. Participant Standardisé (PS) */}
             <div className="rounded-2xl border border-[#8B0E3E]/20 bg-[#FDF2F6]/30 p-4 sm:p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="font-display text-sm font-bold text-[#8B0E3E]">
-                  Participant Standardisé (PS)
-                </h4>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="font-display text-sm font-bold text-[#8B0E3E]">
+                    Participant Standardisé (PS)
+                  </h4>
+                  {renderSuggestedPill("participant_standardise")}
+                </div>
                 <select
                   aria-label="Format du Participant Standardisé"
                   disabled={readOnly}
@@ -1544,9 +1664,12 @@ export function StecosStationEditor({
             <div className="space-y-3 border-t border-[#E2E8F0] pt-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h4 className="font-display text-sm font-bold text-[#8B0E3E]">
-                    Communication et attitudes ({commCount} éléments)
-                  </h4>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="font-display text-sm font-bold text-[#8B0E3E]">
+                      Communication et attitudes ({commCount} éléments)
+                    </h4>
+                    {renderSuggestedPill("communication")}
+                  </div>
                   <p className="text-[11px] text-[#64748B]">
                     Éléments de communication et descripteurs (0 / 0,25 / 0,5 /
                     0,75 / 1).
@@ -1694,9 +1817,12 @@ export function StecosStationEditor({
             <div className="space-y-3 border-t border-[#E2E8F0] pt-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h4 className="font-display text-sm font-bold text-[#0B1E36]">
-                    Échelle de Performance globale (0 à 4 — Hors calcul de note)
-                  </h4>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="font-display text-sm font-bold text-[#0B1E36]">
+                      Échelle de Performance globale (0 à 4 — Hors calcul de note)
+                    </h4>
+                    {renderSuggestedPill("performance_globale")}
+                  </div>
                   <p className="text-[11px] text-[#64748B]">
                     Appréciation globale de l&apos;examinateur sur 5 niveaux.
                   </p>
