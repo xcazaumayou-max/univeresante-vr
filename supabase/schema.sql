@@ -229,6 +229,8 @@ create table if not exists public.ecos_cases (
   ai_analysis jsonb not null default '{}'::jsonb,
   tags text[] not null default '{}',
   vr_compatible boolean not null default false,
+  folder text not null default 'ECOS facultaire'
+    check (folder in ('ECOS facultaire', 'ECOS TACFA', 'ECOS CCA', 'ECOS IA')),
   status text not null default 'brouillon'
     check (status in ('brouillon', 'analyse_ia', 'valide', 'archive')),
   created_by uuid references public.profiles(id) on delete set null default auth.uid(),
@@ -241,6 +243,7 @@ comment on table public.ecos_cases is 'Banque de cas ECOS importés et analysés
 create index if not exists idx_ecos_cases_sdd_id on public.ecos_cases(sdd_id);
 create index if not exists idx_ecos_cases_specialty on public.ecos_cases(specialty);
 create index if not exists idx_ecos_cases_status on public.ecos_cases(status);
+create index if not exists idx_ecos_cases_folder on public.ecos_cases(folder);
 create index if not exists idx_ecos_cases_tags on public.ecos_cases using gin(tags);
 create index if not exists idx_ecos_cases_sdd_codes on public.ecos_cases using gin(sdd_codes);
 

@@ -1,8 +1,11 @@
 import {
   getSddFamilyByNumber,
+  inferEcosCaseFolder,
+  isEcosCaseFolder,
   normalizeEcosCompetence,
   normalizeEcosCompetencesList,
   type EcosCase,
+  type EcosCaseFolder,
   type EcosCaseStatus,
   type EcosCompetence,
   type EcosDifficulty,
@@ -46,10 +49,54 @@ export interface EcosDocimologyAnalysis {
   vr_pitch: string;
 }
 
+export interface EcosFolderStyleMeta {
+  label: EcosCaseFolder;
+  shortDesc: string;
+  badgeCls: string;
+  activeTabCls: string;
+  countBadgeCls: string;
+}
+
+export const ECOS_FOLDER_META: Record<EcosCaseFolder, EcosFolderStyleMeta> = {
+  "ECOS facultaire": {
+    label: "ECOS facultaire",
+    shortDesc: "Annales et stations facultaires UVSQ",
+    badgeCls: "bg-sky-50 text-[#0369A1] ring-1 ring-[#00A3E0]/30",
+    activeTabCls:
+      "border-[#00A3E0] bg-[#EEF9FE] text-[#0B1E36] ring-1 ring-[#00A3E0]/30",
+    countBadgeCls: "bg-[#00A3E0]/15 text-[#0369A1]",
+  },
+  "ECOS TACFA": {
+    label: "ECOS TACFA",
+    shortDesc: "Stations et entraînements TACFA",
+    badgeCls: "bg-amber-50 text-amber-800 ring-1 ring-amber-200",
+    activeTabCls:
+      "border-amber-400 bg-amber-50/80 text-[#0B1E36] ring-1 ring-amber-300/60",
+    countBadgeCls: "bg-amber-100 text-amber-800",
+  },
+  "ECOS CCA": {
+    label: "ECOS CCA",
+    shortDesc: "Stations conçues par les CCA",
+    badgeCls: "bg-[#FDF2F6] text-[#8B0E3E] ring-1 ring-[#8B0E3E]/25",
+    activeTabCls:
+      "border-[#8B0E3E] bg-[#FDF2F6] text-[#0B1E36] ring-1 ring-[#8B0E3E]/25",
+    countBadgeCls: "bg-[#8B0E3E]/15 text-[#8B0E3E]",
+  },
+  "ECOS IA": {
+    label: "ECOS IA",
+    shortDesc: "Stations générées via l'assistant IA",
+    badgeCls: "bg-violet-50 text-violet-700 ring-1 ring-violet-200",
+    activeTabCls:
+      "border-violet-400 bg-violet-50/80 text-[#0B1E36] ring-1 ring-violet-300/60",
+    countBadgeCls: "bg-violet-100 text-violet-700",
+  },
+};
+
 export interface StructuredEcosDraft {
   id?: string;
   clientKey?: string;
   title: string;
+  folder: EcosCaseFolder;
   sdd_number: number | null;
   sdd_code: string;
   sdd_title: string;
@@ -138,8 +185,13 @@ export function ecosDraftToDbPayload(
       ? draft.competences
       : (["Stratégie diagnostique"] as EcosCompetence[]);
 
+  const folder: EcosCaseFolder = isEcosCaseFolder(draft.folder)
+    ? draft.folder
+    : "ECOS facultaire";
+
   return {
     title: draft.title.trim() || "Cas ECOS sans titre",
+    folder,
     sdd_id: options.matchedSddId,
     sdd_codes: sddCodes,
     specialty: draft.specialty.trim() || "Médecine générale",
@@ -155,6 +207,7 @@ export function ecosDraftToDbPayload(
     patient_script: formatPatientScriptText(draft.patient_profile),
     examiner_grid: draft.examiner_grid,
     ai_analysis: {
+      folder,
       sdd_number: draft.sdd_number,
       sdd_code: sddCode,
       sdd_title: official?.title ?? draft.sdd_title,
@@ -218,6 +271,7 @@ export function dbCaseToEcosDraft(dbCase: EcosCase): StructuredEcosDraft {
   return {
     id: dbCase.id,
     title: dbCase.title,
+    folder: inferEcosCaseFolder(dbCase),
     sdd_number: rawSddNum,
     sdd_code:
       (typeof analysis.sdd_code === "string" && analysis.sdd_code) ||

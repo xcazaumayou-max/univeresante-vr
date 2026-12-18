@@ -57,6 +57,52 @@ export type EcosDifficulty = "debutant" | "intermediaire" | "avance";
 
 export type EcosCaseStatus = "brouillon" | "analyse_ia" | "valide" | "archive";
 
+export const ECOS_CASE_FOLDERS = [
+  "ECOS facultaire",
+  "ECOS TACFA",
+  "ECOS CCA",
+  "ECOS IA",
+] as const;
+
+export type EcosCaseFolder = (typeof ECOS_CASE_FOLDERS)[number];
+
+export function isEcosCaseFolder(value: unknown): value is EcosCaseFolder {
+  return (
+    typeof value === "string" &&
+    (ECOS_CASE_FOLDERS as readonly string[]).includes(value)
+  );
+}
+
+/**
+ * Détermine de façon fiable le sous-dossier d'une fiche ECOS (colonne SQL `folder`,
+ * repli dans `ai_analysis.folder`, puis détection automatique des stations STECOS IA).
+ */
+export function inferEcosCaseFolder(
+  ecosCase?: Partial<Pick<EcosCase, "folder" | "ai_analysis" | "source_filename" | "tags">> | null
+): EcosCaseFolder {
+  if (!ecosCase) return "ECOS facultaire";
+  if (isEcosCaseFolder(ecosCase.folder)) return ecosCase.folder;
+
+  const analysis = (ecosCase.ai_analysis ?? {}) as Record<string, unknown>;
+  if (isEcosCaseFolder(analysis.folder)) return analysis.folder;
+
+  const hasStecosStation =
+    Boolean(analysis.stecos_station) &&
+    typeof analysis.stecos_station === "object";
+  const srcLower = (ecosCase.source_filename ?? "").toLowerCase();
+  const tags = Array.isArray(ecosCase.tags) ? ecosCase.tags : [];
+
+  if (
+    hasStecosStation ||
+    srcLower.includes("stecos") ||
+    tags.some((t) => t.toLowerCase() === "généré ia" || t.toLowerCase() === "genere ia")
+  ) {
+    return "ECOS IA";
+  }
+
+  return "ECOS facultaire";
+}
+
 export type PromptCategory =
   | "analyse_ecos"
   | "scenarisation_vr"
@@ -277,6 +323,7 @@ export interface EcosCase {
   ai_analysis: Record<string, unknown>;
   tags: string[];
   vr_compatible: boolean;
+  folder?: EcosCaseFolder;
   status: EcosCaseStatus;
   created_by: string | null;
   created_at: string;

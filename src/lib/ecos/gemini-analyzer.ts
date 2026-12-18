@@ -3,6 +3,7 @@ import {
   getSddFamilyByNumber,
   normalizeEcosCompetence,
   normalizeEcosCompetencesList,
+  type EcosCaseFolder,
   type EcosCompetence,
   type EcosDifficulty,
 } from "@/types/database";
@@ -142,7 +143,8 @@ function extractJsonPayload(rawText: string): unknown {
 function normalizeRawEcosCase(
   parsed: Record<string, unknown>,
   index: number,
-  sourceFilename: string | null
+  sourceFilename: string | null,
+  folder: EcosCaseFolder = "ECOS facultaire"
 ): StructuredEcosDraft {
   const parsedSddNum =
     typeof parsed.sdd_number === "number" &&
@@ -227,6 +229,7 @@ function normalizeRawEcosCase(
         : officialSdd
         ? `Station ECOS #${index + 1} — ${officialSdd.title}`
         : `Station ECOS #${index + 1}`,
+    folder,
     sdd_number: parsedSddNum,
     sdd_code: parsedSddNum ? formatSddCode(parsedSddNum) : "",
     sdd_title:
@@ -312,6 +315,7 @@ export interface AnalyzeEcosResult {
 export async function analyzeEcosWithAi(params: {
   extractedText: string;
   sourceFilename: string | null;
+  folder?: EcosCaseFolder;
   provider?: AiProvider;
   groqApiKey?: string;
   geminiApiKey?: string;
@@ -384,7 +388,12 @@ export async function analyzeEcosWithAi(params: {
 
   return {
     drafts: rawCaseList.map((rawItem, idx) =>
-      normalizeRawEcosCase(rawItem, idx, params.sourceFilename)
+      normalizeRawEcosCase(
+        rawItem,
+        idx,
+        params.sourceFilename,
+        params.folder ?? "ECOS facultaire"
+      )
     ),
     aiMeta: {
       provider: aiResult.provider,
@@ -401,6 +410,7 @@ export async function analyzeEcosWithAi(params: {
 export async function analyzeEcosWithGemini(params: {
   extractedText: string;
   sourceFilename: string | null;
+  folder?: EcosCaseFolder;
   apiKey: string;
   groqApiKey?: string;
   provider?: AiProvider;
@@ -410,12 +420,15 @@ export async function analyzeEcosWithGemini(params: {
   return drafts;
 }
 
-export function createDemoMultiEcosDrafts(): StructuredEcosDraft[] {
+export function createDemoMultiEcosDrafts(
+  folder: EcosCaseFolder = "ECOS facultaire"
+): StructuredEcosDraft[] {
   const stamp = Date.now();
   return [
     {
       clientKey: `demo-${stamp}-1`,
       title: "Douleur thoracique aiguë aux urgences — Suspicion SCA ST+",
+      folder,
       sdd_number: 161,
       sdd_code: "SDD-161",
       sdd_title: "Douleur thoracique",
@@ -539,6 +552,7 @@ export function createDemoMultiEcosDrafts(): StructuredEcosDraft[] {
     {
       clientKey: `demo-${stamp}-2`,
       title: "Douleur abdominale aiguë en fosse iliaque droite — Suspicion appendicite",
+      folder,
       sdd_number: 4,
       sdd_code: "SDD-004",
       sdd_title: "Douleur abdominale",

@@ -8,18 +8,23 @@ import {
   Copy,
   Download,
   FileText,
+  Folder,
   Info,
   Loader2,
   Plus,
   RotateCcw,
   Save,
+  Sparkles,
   Trash2,
   UserRound,
 } from "lucide-react";
 import {
+  ECOS_CASE_FOLDERS,
   ECOS_COMPETENCES,
+  type EcosCaseFolder,
   type EcosCompetence,
 } from "@/types/database";
+import { ECOS_FOLDER_META } from "@/lib/ecos/types";
 import {
   formatStecosToMarkdown,
   type StecosClinicalItem,
@@ -66,6 +71,7 @@ export function StecosStationEditor({
   const commCount = grille.communication_attitudes.length;
   const totalGridItems = clinicalCount + commCount;
   const gridInTargetRange = totalGridItems >= 12 && totalGridItems <= 20;
+  const selectedFolder: EcosCaseFolder = station.folder ?? "ECOS IA";
 
   const handleCopyMarkdown = async () => {
     try {
@@ -308,6 +314,19 @@ export function StecosStationEditor({
                 ? "Enregistrée dans la Base ECOS"
                 : "Station générée — Prête à relire"}
             </span>
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                ECOS_FOLDER_META[selectedFolder].badgeCls
+              )}
+            >
+              {selectedFolder === "ECOS IA" ? (
+                <Sparkles className="h-3 w-3" />
+              ) : (
+                <Folder className="h-3 w-3" />
+              )}
+              {selectedFolder}
+            </span>
             <span className="rounded-md bg-[#EEF9FE] px-2 py-0.5 font-mono text-[11px] font-bold text-[#0369A1] ring-1 ring-[#00A3E0]/25">
               {info.sdd_code}
             </span>
@@ -329,6 +348,29 @@ export function StecosStationEditor({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#334155]">
+            <Folder className="h-3.5 w-3.5 text-violet-600" />
+            <span>Dossier :</span>
+            <select
+              aria-label="Sous-dossier d'enregistrement dans la Base ECOS"
+              value={selectedFolder}
+              disabled={saving}
+              onChange={(e) =>
+                onChange({
+                  ...station,
+                  folder: e.target.value as EcosCaseFolder,
+                })
+              }
+              className="rounded-md bg-[#F8FAFC] px-1.5 py-0.5 text-xs font-bold text-[#0B1E36] focus:outline-none disabled:opacity-60"
+            >
+              {ECOS_CASE_FOLDERS.map((folder) => (
+                <option key={folder} value={folder}>
+                  {folder}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <button
             type="button"
             onClick={() => void handleCopyMarkdown()}

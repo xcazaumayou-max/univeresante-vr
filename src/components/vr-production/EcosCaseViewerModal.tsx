@@ -9,6 +9,7 @@ import {
   Clock,
   Copy,
   FileText,
+  Folder,
   Glasses,
   GraduationCap,
   Layers,
@@ -23,6 +24,7 @@ import type { EcosCase } from "@/types/database";
 import {
   computeGridTotalPoints,
   dbCaseToEcosDraft,
+  ECOS_FOLDER_META,
 } from "@/lib/ecos/types";
 import {
   formatStecosToMarkdown,
@@ -241,6 +243,19 @@ export function EcosCaseViewerModal({
         {/* En-tête fiche ECOS */}
         <div className="border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 py-4 sm:px-6">
           <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                ECOS_FOLDER_META[draft.folder].badgeCls
+              )}
+            >
+              {draft.folder === "ECOS IA" ? (
+                <Sparkles className="h-3 w-3" />
+              ) : (
+                <Folder className="h-3 w-3" />
+              )}
+              {draft.folder}
+            </span>
             {draft.sdd_code && (
               <span className="rounded-md border border-[#00A3E0]/30 bg-[#EEF9FE] px-2.5 py-0.5 font-mono text-xs font-bold text-[#0369A1]">
                 {draft.sdd_code}

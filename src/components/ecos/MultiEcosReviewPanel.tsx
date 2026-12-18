@@ -7,12 +7,19 @@ import {
   CheckSquare,
   ClipboardCheck,
   Database,
+  Folder,
   Loader2,
+  Sparkles,
   Square,
   X,
 } from "lucide-react";
 import {
+  ECOS_CASE_FOLDERS,
+  type EcosCaseFolder,
+} from "@/types/database";
+import {
   computeGridTotalPoints,
+  ECOS_FOLDER_META,
   type StructuredEcosDraft,
 } from "@/lib/ecos/types";
 import { cn } from "@/lib/utils";
@@ -25,6 +32,7 @@ interface MultiEcosReviewPanelProps {
   onSelectActiveIndex: (index: number) => void;
   onToggleSelectKey: (key: string) => void;
   onToggleSelectAll: () => void;
+  onChangeBatchFolder: (folder: EcosCaseFolder) => void;
   onBatchSave: () => Promise<void>;
   onDismissBatch: () => void;
 }
@@ -41,6 +49,7 @@ export function MultiEcosReviewPanel({
   onSelectActiveIndex,
   onToggleSelectKey,
   onToggleSelectAll,
+  onChangeBatchFolder,
   onBatchSave,
   onDismissBatch,
 }: MultiEcosReviewPanelProps) {
@@ -52,6 +61,9 @@ export function MultiEcosReviewPanel({
   ).length;
   const allSelected = selectedCount === totalDetected;
   const savedCount = drafts.filter((d) => Boolean(d.id)).length;
+  const uniqueFolders = Array.from(new Set(drafts.map((d) => d.folder)));
+  const batchFolderValue: EcosCaseFolder | "" =
+    uniqueFolders.length === 1 ? uniqueFolders[0] : "";
 
   return (
     <section className="no-print rounded-2xl border border-[#00A3E0]/30 bg-gradient-to-br from-[#EEF9FE]/70 via-white to-[#FDF2F6]/40 p-5 shadow-soft space-y-4">
@@ -78,6 +90,31 @@ export function MultiEcosReviewPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <label className="inline-flex items-center gap-1.5 rounded-xl border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#334155]">
+            <Folder className="h-3.5 w-3.5 text-[#00A3E0]" />
+            <span>Dossier du lot :</span>
+            <select
+              aria-label="Dossier de destination pour tout le lot"
+              value={batchFolderValue}
+              onChange={(e) => {
+                const next = e.target.value as EcosCaseFolder;
+                if (next) onChangeBatchFolder(next);
+              }}
+              className="rounded-md bg-[#F8FAFC] px-1.5 py-0.5 text-xs font-bold text-[#0B1E36] focus:outline-none"
+            >
+              {batchFolderValue === "" && (
+                <option value="" disabled>
+                  Mixte (personnalisé)
+                </option>
+              )}
+              {ECOS_CASE_FOLDERS.map((folder) => (
+                <option key={folder} value={folder}>
+                  {folder}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <button
             type="button"
             onClick={onToggleSelectAll}
@@ -220,9 +257,24 @@ export function MultiEcosReviewPanel({
               )}
 
               <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#E2E8F0]/80 pt-2 text-[10px] text-[#64748B]">
-                <span className="truncate font-medium text-[#334155]">
-                  {draft.specialty}
-                </span>
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold",
+                      ECOS_FOLDER_META[draft.folder].badgeCls
+                    )}
+                  >
+                    {draft.folder === "ECOS IA" ? (
+                      <Sparkles className="h-2.5 w-2.5" />
+                    ) : (
+                      <Folder className="h-2.5 w-2.5" />
+                    )}
+                    {draft.folder}
+                  </span>
+                  <span className="truncate font-medium text-[#334155]">
+                    {draft.specialty}
+                  </span>
+                </div>
                 <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#8B0E3E]">
                   <ClipboardCheck className="h-3 w-3" />
                   {totalPts}/20 pts

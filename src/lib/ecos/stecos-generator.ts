@@ -1,7 +1,9 @@
 import {
   getSddFamilyByNumber,
+  isEcosCaseFolder,
   normalizeEcosCompetence,
   type EcosCase,
+  type EcosCaseFolder,
   type EcosCompetence,
   type SddFamily,
 } from "@/types/database";
@@ -52,6 +54,8 @@ export interface StecosGlobalPerformanceLevel {
 
 export interface StecosStation {
   savedCaseId?: string;
+  /** Sous-dossier de classement dans la Base ECOS (pré-sélectionné sur 'ECOS IA') */
+  folder?: EcosCaseFolder;
   aiMeta?: AiExecutionMeta;
   informations_et_liens: {
     titre_station: string;
@@ -552,6 +556,7 @@ export async function generateStecosStationWithGemini(
       performance_globale: performanceGlobale,
     },
     references_francaises: asStringArray(parsed.references_francaises),
+    folder: "ECOS IA",
     aiMeta: {
       provider: aiResult.provider,
       providerLabel: aiResult.providerLabel,
@@ -766,9 +771,13 @@ export function stecosStationToDbPayload(
   ];
 
   const markdownFull = formatStecosToMarkdown(station);
+  const folder: EcosCaseFolder = isEcosCaseFolder(station.folder)
+    ? station.folder
+    : "ECOS IA";
 
   return {
     title: info.titre_station.trim() || `${info.sdd_code} — ${info.sdd_intitule}`,
+    folder,
     sdd_id: options.matchedSddId,
     sdd_codes: [info.sdd_code],
     specialty: info.specialite.trim() || "Médecine générale",
@@ -782,6 +791,7 @@ export function stecosStationToDbPayload(
     patient_script: patientScript,
     examiner_grid: examinerGrid,
     ai_analysis: {
+      folder,
       sdd_number: info.sdd_numero,
       sdd_code: info.sdd_code,
       sdd_title: info.sdd_intitule,

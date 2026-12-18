@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   Clock,
   FileText,
+  Folder,
   Glasses,
   Loader2,
   Plus,
@@ -19,13 +20,16 @@ import {
   X,
 } from "lucide-react";
 import {
+  ECOS_CASE_FOLDERS,
   ECOS_COMPETENCES,
   getSddFamilyByNumber,
+  type EcosCaseFolder,
   type EcosCompetence,
   type EcosDifficulty,
 } from "@/types/database";
 import {
   computeGridTotalPoints,
+  ECOS_FOLDER_META,
   type EcosCriterionItem,
   type StructuredEcosDraft,
 } from "@/lib/ecos/types";
@@ -169,6 +173,19 @@ export function EcosCaseEditor({
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
                 <CheckCircle2 className="h-3 w-3" />
                 {draft.id ? "Fiche enregistrée" : "Brouillon analysé"}
+              </span>
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                  ECOS_FOLDER_META[draft.folder].badgeCls
+                )}
+              >
+                {draft.folder === "ECOS IA" ? (
+                  <Sparkles className="h-3 w-3" />
+                ) : (
+                  <Folder className="h-3 w-3" />
+                )}
+                {draft.folder}
               </span>
               {draft.sdd_code && (
                 <span className="rounded-md bg-[#EEF9FE] px-2 py-0.5 font-mono text-[11px] font-bold text-[#0369A1] ring-1 ring-[#00A3E0]/25">
@@ -321,7 +338,31 @@ export function EcosCaseEditor({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[#0B1E36]">
+                Sous-dossier ECOS *
+              </label>
+              <select
+                aria-label="Sous-dossier ECOS"
+                disabled={readOnly}
+                value={draft.folder}
+                onChange={(e) =>
+                  safeChange({
+                    ...draft,
+                    folder: e.target.value as EcosCaseFolder,
+                  })
+                }
+                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-sm font-semibold text-[#0B1E36] focus:border-[#00A3E0] focus:bg-white focus:outline-none disabled:cursor-default disabled:opacity-90"
+              >
+                {ECOS_CASE_FOLDERS.map((folder) => (
+                  <option key={folder} value={folder}>
+                    {folder}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-[#0B1E36]">
                 Spécialité médicale

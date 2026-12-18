@@ -21,6 +21,7 @@ import {
   normalizeEcosCompetence,
   normalizeEcosCompetencesList,
   type EcosCase,
+  type EcosCaseFolder,
   type EcosCompetence,
   type EcosSdd,
 } from "@/types/database";
@@ -75,6 +76,17 @@ import { cn } from "@/lib/utils";
 
 type EcosWorkspaceTab = "import" | "generate";
 
+function isMissingFolderColumnError(error: { message?: string } | null | undefined): boolean {
+  const msg = (error?.message ?? "").toLowerCase();
+  return msg.includes("folder") && (msg.includes("column") || msg.includes("schema cache"));
+}
+
+function stripTopLevelFolder<T extends Record<string, unknown>>(payload: T): Omit<T, "folder"> {
+  const clone = { ...payload };
+  delete clone.folder;
+  return clone;
+}
+
 export default function EcosPage() {
   const {
     user,
@@ -110,6 +122,9 @@ export default function EcosPage() {
 
   // Sous-onglet actif dans Base ECOS & Analyse (Importer/Analyser vs Générer une station IA)
   const [workspaceTab, setWorkspaceTab] = useState<EcosWorkspaceTab>("import");
+  // Dossier cible obligatoire avant import d'un sujet (.pdf, .docx, .pptx ou texte brut)
+  const [importFolder, setImportFolder] = useState<EcosCaseFolder | "">("");
+  const [movingCaseId, setMovingCaseId] = useState<string | null>(null);
 
   // État Générateur IA STECOS (gemini-3.5-flash-lite)
   const [generatingStation, setGeneratingStation] = useState(false);
@@ -266,6 +281,12 @@ export default function EcosPage() {
   // Flux 1 : Analyse d'un fichier déposé (.pdf / .docx / .pptx) — mono ou multi-stations
   const handleSelectFile = async (file: File) => {
     if (!isAdmin) return;
+    if (!importFolder) {
+      setAnalysisError(
+        "Veuillez sélectionner un sous-dossier de classement avant d'importer votre sujet."
+      );
+      return;
+    }
     setAnalysisError(null);
     setCreatedVrLink(null);
     setExtractionInfo(null);
@@ -282,6 +303,7 @@ export default function EcosPage() {
       const { drafts: results, aiMeta } = await analyzeEcosWithAi({
         extractedText: extracted.text,
         sourceFilename: extracted.fileName,
+        folder: importFolder,
         provider: geminiSettings.provider,
         groqApiKey: geminiSettings.groqApiKey,
         geminiApiKey: geminiSettings.apiKey,
@@ -295,7 +317,7 @@ export default function EcosPage() {
         "success",
         `${results.length} cas ECOS détecté${
           results.length > 1 ? "s" : ""
-        } depuis ${extracted.fileName} (${formatAiModelBadge(aiMeta)}).`
+        } depuis ${extracted.fileName} — dossier « ${importFolder} » (${formatAiModelBadge(aiMeta)}).`
       );
     } catch (err) {
       setAnalysisStage("idle");
@@ -310,6 +332,12 @@ export default function EcosPage() {
   // Flux 2 : Analyse d'un texte brut collé (mono ou multi-stations)
   const handleAnalyzeRawText = async (rawText: string) => {
     if (!isAdmin) return;
+    if (!importFolder) {
+      setAnalysisError(
+        "Veuillez sélectionner un sous-dossier de classement avant de lancer l'analyse."
+      );
+      return;
+    }
     setAnalysisError(null);
     setCreatedVrLink(null);
     setExtractionInfo({
@@ -328,6 +356,7 @@ export default function EcosPage() {
       const { drafts: results, aiMeta } = await analyzeEcosWithAi({
         extractedText: rawText,
         sourceFilename: "Saisie directe",
+        folder: importFolder,
         provider: geminiSettings.provider,
         groqApiKey: geminiSettings.groqApiKey,
         geminiApiKey: geminiSettings.apiKey,
@@ -339,7 +368,7 @@ export default function EcosPage() {
         "success",
         `${results.length} cas ECOS structuré${
           results.length > 1 ? "s" : ""
-        } via ${formatAiModelBadge(aiMeta)}.`
+        } — dossier « ${importFolder} » (${formatAiModelBadge(aiMeta)}).`
       );
     } catch (err) {
       setAnalysisStage("idle");
@@ -354,15 +383,113 @@ export default function EcosPage() {
   // Flux 3 : Charger un exemple multi-stations (2 cas ECOS) pour tester l'éditeur & le batch insert
   const handleLoadDemo = () => {
     if (!isAdmin) return;
+    const targetFolder: EcosCaseFolder = importFolder || "ECOS facultaire";
+    if (!importFolder) {
+      setImportFolder(targetFolder);
+    }
     setAnalysisError(null);
     setCreatedVrLink(null);
     setExtractionInfo(null);
-    const demoDrafts = createDemoMultiEcosDrafts();
+    const demoDrafts = createDemoMultiEcosDrafts(targetFolder);
     openAnalyzedDrafts(demoDrafts);
     showToast(
       "success",
-      `Livret d'exemple chargé (${demoDrafts.length} cas ECOS prêts à relire).`
+      `Livret d'exemple chargé (${demoDrafts.length} cas ECOS prêts à relire · ${targetFolder}).`
     );
+  };
+
+  const handleChangeBatchFolder = (nextFolder: EcosCaseFolder) => {
+    if (!isAdmin) return;
+    setImportFolder(nextFolder);
+    setDrafts((prev) => prev.map((item) => ({ ...item, folder: nextFolder })));
+  };
+
+  // Déplacement rapide d'une station ECOS existante vers un autre sous-dossier
+  const handleMoveCaseFolder = async (
+    targetCase: EcosCase,
+    nextFolder: EcosCaseFolder
+  ) => {
+    if (!isAdmin) return;
+    setMovingCaseId(targetCase.id);
+
+    const nextAnalysis = {
+      ...((targetCase.ai_analysis ?? {}) as Record<string, unknown>),
+      folder: nextFolder,
+    };
+
+    try {
+      if (isPreviewMode || !supabaseConfigured) {
+        const now = new Date().toISOString();
+        setCases((prev) =>
+          prev.map((c) =>
+            c.id === targetCase.id
+              ? {
+                  ...c,
+                  folder: nextFolder,
+                  ai_analysis: nextAnalysis,
+                  updated_at: now,
+                }
+              : c
+          )
+        );
+        setDrafts((prev) =>
+          prev.map((d) =>
+            d.id === targetCase.id ? { ...d, folder: nextFolder } : d
+          )
+        );
+        showToast(
+          "success",
+          `Station déplacée dans « ${nextFolder} » (aperçu local).`
+        );
+        return;
+      }
+
+      const supabase = createClient();
+      if (!supabase) return;
+
+      let res = await supabase
+        .from("ecos_cases")
+        .update({ folder: nextFolder, ai_analysis: nextAnalysis })
+        .eq("id", targetCase.id)
+        .select("*")
+        .single();
+
+      if (res.error && isMissingFolderColumnError(res.error)) {
+        res = await supabase
+          .from("ecos_cases")
+          .update({ ai_analysis: nextAnalysis })
+          .eq("id", targetCase.id)
+          .select("*")
+          .single();
+      }
+
+      if (res.error) {
+        showToast(
+          "error",
+          `Impossible de déplacer la station : ${res.error.message}`
+        );
+        return;
+      }
+
+      if (res.data) {
+        const updated = {
+          ...(res.data as EcosCase),
+          folder: nextFolder,
+        };
+        setCases((prev) =>
+          prev.map((c) => (c.id === updated.id ? updated : c))
+        );
+        setDrafts((prev) =>
+          prev.map((d) =>
+            d.id === updated.id ? { ...d, folder: nextFolder } : d
+          )
+        );
+      }
+
+      showToast("success", `Station déplacée dans « ${nextFolder} ».`);
+    } finally {
+      setMovingCaseId(null);
+    }
   };
 
   const handleUpdateActiveDraft = (updated: StructuredEcosDraft) => {
@@ -499,10 +626,19 @@ export default function EcosPage() {
           })
         );
 
-        const { data, error } = await supabase
+        let insertRes = await supabase
           .from("ecos_cases")
           .insert(insertPayloads)
           .select("*");
+
+        if (insertRes.error && isMissingFolderColumnError(insertRes.error)) {
+          insertRes = await supabase
+            .from("ecos_cases")
+            .insert(insertPayloads.map((p) => stripTopLevelFolder(p)))
+            .select("*");
+        }
+
+        const { data, error } = insertRes;
 
         if (error) {
           showToast(
@@ -533,12 +669,23 @@ export default function EcosPage() {
             : null,
         });
 
-        const { data, error } = await supabase
+        let updateRes = await supabase
           .from("ecos_cases")
           .update(payload)
           .eq("id", draft.id!)
           .select("*")
           .single();
+
+        if (updateRes.error && isMissingFolderColumnError(updateRes.error)) {
+          updateRes = await supabase
+            .from("ecos_cases")
+            .update(stripTopLevelFolder(payload))
+            .eq("id", draft.id!)
+            .select("*")
+            .single();
+        }
+
+        const { data, error } = updateRes;
 
         if (!error && data) {
           const updated = data as EcosCase;
@@ -637,12 +784,23 @@ export default function EcosPage() {
       });
 
       if (activeDraft.id) {
-        const { data, error } = await supabase
+        let updateRes = await supabase
           .from("ecos_cases")
           .update(payload)
           .eq("id", activeDraft.id)
           .select("*")
           .single();
+
+        if (updateRes.error && isMissingFolderColumnError(updateRes.error)) {
+          updateRes = await supabase
+            .from("ecos_cases")
+            .update(stripTopLevelFolder(payload))
+            .eq("id", activeDraft.id)
+            .select("*")
+            .single();
+        }
+
+        const { data, error } = updateRes;
 
         if (error) {
           showToast(
@@ -658,13 +816,26 @@ export default function EcosPage() {
             prev.map((c) => (c.id === updated.id ? updated : c))
           );
         }
-        showToast("success", "Fiche ECOS mise à jour dans Supabase.");
+        showToast(
+          "success",
+          `Fiche ECOS mise à jour dans « ${activeDraft.folder} ».`
+        );
       } else {
-        const { data, error } = await supabase
+        let insertRes = await supabase
           .from("ecos_cases")
           .insert(payload)
           .select("*")
           .single();
+
+        if (insertRes.error && isMissingFolderColumnError(insertRes.error)) {
+          insertRes = await supabase
+            .from("ecos_cases")
+            .insert(stripTopLevelFolder(payload))
+            .select("*")
+            .single();
+        }
+
+        const { data, error } = insertRes;
 
         if (error) {
           showToast(
@@ -679,7 +850,10 @@ export default function EcosPage() {
           setCases((prev) => [created, ...prev]);
           handleUpdateActiveDraft({ ...activeDraft, id: created.id });
         }
-        showToast("success", "Fiche ECOS enregistrée dans la Base ECOS !");
+        showToast(
+          "success",
+          `Fiche ECOS enregistrée dans « ${activeDraft.folder} » !`
+        );
       }
     } finally {
       setSavingCase(false);
@@ -1004,12 +1178,23 @@ export default function EcosPage() {
       });
 
       if (generatedStation.savedCaseId) {
-        const { data, error } = await supabase
+        let updateRes = await supabase
           .from("ecos_cases")
           .update(payload)
           .eq("id", generatedStation.savedCaseId)
           .select("*")
           .single();
+
+        if (updateRes.error && isMissingFolderColumnError(updateRes.error)) {
+          updateRes = await supabase
+            .from("ecos_cases")
+            .update(stripTopLevelFolder(payload))
+            .eq("id", generatedStation.savedCaseId)
+            .select("*")
+            .single();
+        }
+
+        const { data, error } = updateRes;
 
         if (error) {
           showToast(
@@ -1025,13 +1210,26 @@ export default function EcosPage() {
             prev.map((c) => (c.id === updated.id ? updated : c))
           );
         }
-        showToast("success", "Station ECOS mise à jour dans la Base ECOS !");
+        showToast(
+          "success",
+          `Station ECOS mise à jour dans « ${payload.folder} » !`
+        );
       } else {
-        const { data, error } = await supabase
+        let insertRes = await supabase
           .from("ecos_cases")
           .insert(payload)
           .select("*")
           .single();
+
+        if (insertRes.error && isMissingFolderColumnError(insertRes.error)) {
+          insertRes = await supabase
+            .from("ecos_cases")
+            .insert(stripTopLevelFolder(payload))
+            .select("*")
+            .single();
+        }
+
+        const { data, error } = insertRes;
 
         if (error) {
           showToast(
@@ -1048,7 +1246,10 @@ export default function EcosPage() {
             prev ? { ...prev, savedCaseId: created.id } : prev
           );
         }
-        showToast("success", "Station ECOS enregistrée dans la Base ECOS !");
+        showToast(
+          "success",
+          `Station ECOS enregistrée dans « ${payload.folder} » !`
+        );
       }
     } finally {
       setSavingGeneratedStation(false);
@@ -1174,6 +1375,8 @@ export default function EcosPage() {
       {isAdmin && workspaceTab === "import" && (
         <EcosUploadDropzone
           disabled={isBusy}
+          selectedFolder={importFolder}
+          onSelectFolder={setImportFolder}
           onSelectFile={(file) => void handleSelectFile(file)}
           onAnalyzeRawText={(txt) => void handleAnalyzeRawText(txt)}
           onLoadDemo={handleLoadDemo}
@@ -1235,6 +1438,7 @@ export default function EcosPage() {
             }}
             onToggleSelectKey={handleToggleSelectKey}
             onToggleSelectAll={handleToggleSelectAll}
+            onChangeBatchFolder={handleChangeBatchFolder}
             onBatchSave={handleBatchSaveSelected}
             onDismissBatch={closeEditorSession}
           />
@@ -1280,6 +1484,8 @@ export default function EcosPage() {
         loading={loadingCases}
         readOnly={!isAdmin}
         getCreatorName={getCreatorName}
+        onMoveFolder={isAdmin ? handleMoveCaseFolder : undefined}
+        movingCaseId={movingCaseId}
         assignmentsByCaseId={assignmentsByCaseId}
         myAssignedCaseIds={myAssignedCaseIds}
         profilesById={profilesById}
