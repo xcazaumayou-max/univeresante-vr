@@ -28,7 +28,6 @@ import {
   computeGridTotalPoints,
   dbCaseToEcosDraft,
   ECOS_FOLDER_META,
-  type StructuredEcosDraft,
 } from "@/lib/ecos/types";
 import {
   normalizeSearchText,
@@ -46,7 +45,7 @@ interface EcosCasesLibraryProps {
   loading: boolean;
   readOnly?: boolean;
   getCreatorName: (c: EcosCase) => string;
-  onOpenCase: (draft: StructuredEcosDraft) => void;
+  onOpenCase: (ecosCase: EcosCase) => void;
   onDeleteCase: (c: EcosCase) => void;
   onMoveFolder?: (c: EcosCase, nextFolder: EcosCaseFolder) => Promise<void>;
   movingCaseId?: string | null;
@@ -465,7 +464,7 @@ export function EcosCasesLibrary({
             return (
               <article
                 key={raw.id}
-                onClick={() => onOpenCase(draft)}
+                onClick={() => onOpenCase(raw)}
                 className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-card transition-all hover:border-[#00A3E0]/50 hover:shadow-soft"
               >
                 <div>
@@ -614,7 +613,7 @@ export function EcosCasesLibrary({
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <ClipboardCheck className="h-3 w-3 text-[#8B0E3E]" />
-                        {totalPts}/20
+                        {draft.examiner_grid.length} items · {totalPts} pts
                       </span>
                     </div>
                   </div>

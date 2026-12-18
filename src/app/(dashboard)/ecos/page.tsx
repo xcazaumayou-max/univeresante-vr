@@ -17,7 +17,6 @@ import { useGeminiSettings } from "@/lib/gemini/settings";
 import {
   getItemCompetences,
   getSddFamilyByNumber,
-  inferEcosCaseFolder,
   isActiveVrScenario,
   normalizeEcosCompetence,
   normalizeEcosCompetencesList,
@@ -32,7 +31,7 @@ import {
 } from "@/lib/ecos/document-extractor";
 import {
   analyzeEcosWithAi,
-  createDemoMultiEcosDrafts,
+  createDemoMultiEcosStations,
   ECOS_GEMINI_PRIMARY_MODEL,
 } from "@/lib/ecos/gemini-analyzer";
 import {
@@ -41,10 +40,6 @@ import {
   type AiExecutionMeta,
 } from "@/lib/ai/provider";
 import { AiFallbackNotice } from "@/components/ai/AiFallbackNotice";
-import {
-  ecosDraftToDbPayload,
-  type StructuredEcosDraft,
-} from "@/lib/ecos/types";
 import { formatSddCode } from "@/lib/vr-production/constants";
 import type { ProfileSummary } from "@/lib/vr-production/sdd-referentiel";
 import { EcosUploadDropzone } from "@/components/ecos/EcosUploadDropzone";
@@ -53,10 +48,9 @@ import {
   type AnalysisStage,
 } from "@/components/ecos/AnalysisStepper";
 import {
-  getDraftKey,
+  getStationKey,
   MultiEcosReviewPanel,
 } from "@/components/ecos/MultiEcosReviewPanel";
-import { EcosCaseEditor } from "@/components/ecos/EcosCaseEditor";
 import { EcosCasesLibrary } from "@/components/ecos/EcosCasesLibrary";
 import {
   StecosGeneratorForm,
@@ -69,6 +63,7 @@ import {
 } from "@/components/assignments/ScenarioAssignModal";
 import { useScenarioAssignments } from "@/lib/assignments/useScenarioAssignments";
 import {
+  ecosCaseToStecosStation,
   generateStecosStationWithGemini,
   stecosStationToDbPayload,
   type StecosStation,
@@ -149,10 +144,10 @@ export default function EcosPage() {
     useState<AiExecutionMeta | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
 
-  // Session d'édition multi-cas (ou mono-cas depuis la bibliothèque)
-  const [drafts, setDrafts] = useState<StructuredEcosDraft[]>([]);
-  const [activeDraftIndex, setActiveDraftIndex] = useState(0);
-  const [selectedDraftKeys, setSelectedDraftKeys] = useState<Set<string>>(
+  // Session d'édition unifiée multi-stations (import document ou ouverture depuis la bibliothèque)
+  const [importedStations, setImportedStations] = useState<StecosStation[]>([]);
+  const [activeStationIndex, setActiveStationIndex] = useState(0);
+  const [selectedStationKeys, setSelectedStationKeys] = useState<Set<string>>(
     () => new Set()
   );
   const [isBatchReviewSession, setIsBatchReviewSession] = useState(false);
@@ -170,29 +165,7 @@ export default function EcosPage() {
     text: string;
   } | null>(null);
 
-  const activeDraft = drafts[activeDraftIndex] ?? null;
-
-  const activeSavedStecosStation = useMemo<StecosStation | null>(() => {
-    if (!activeDraft?.id) return null;
-    const matched = cases.find((c) => c.id === activeDraft.id);
-    if (!matched) return null;
-    const analysis = (matched.ai_analysis ?? {}) as Record<string, unknown>;
-    const candidate = analysis.stecos_station;
-    if (
-      candidate &&
-      typeof candidate === "object" &&
-      "informations_et_liens" in candidate &&
-      "synopsis" in candidate &&
-      "grille_evaluation" in candidate
-    ) {
-      return {
-        ...(candidate as StecosStation),
-        savedCaseId: matched.id,
-        folder: inferEcosCaseFolder(matched),
-      };
-    }
-    return null;
-  }, [activeDraft?.id, cases]);
+  const activeImportedStation = importedStations[activeStationIndex] ?? null;
 
   const showToast = useCallback((type: "success" | "error", text: string) => {
     setToast({ type, text });
@@ -291,17 +264,17 @@ export default function EcosPage() {
     };
   }, [fetchCases, isPreviewMode, supabaseConfigured]);
 
-  const openAnalyzedDrafts = (nextDrafts: StructuredEcosDraft[]) => {
-    setDrafts(nextDrafts);
-    setActiveDraftIndex(0);
-    setSelectedDraftKeys(
-      new Set(nextDrafts.map((d, idx) => getDraftKey(d, idx)))
+  const openAnalyzedStations = (nextStations: StecosStation[]) => {
+    setImportedStations(nextStations);
+    setActiveStationIndex(0);
+    setSelectedStationKeys(
+      new Set(nextStations.map((s, idx) => getStationKey(s, idx)))
     );
     setIsBatchReviewSession(true);
     setAnalysisStage("ready");
   };
 
-  // Flux 1 : Analyse d'un fichier déposé (.pdf / .docx / .pptx) — mono ou multi-stations
+  // Flux 1 : Extraction & analyse stricte d'un fichier (.pdf / .docx / .pptx) — format unifié STECOS
   const handleSelectFile = async (file: File) => {
     if (!isAdmin) return;
     if (!importFolder) {
@@ -316,14 +289,14 @@ export default function EcosPage() {
     setAnalysisStage("extracting");
 
     try {
-      // Étape 1 : Extraction locale 100 % navigateur
+      // Étape 1 : Extraction locale 100 % navigateur (tableaux conservés avec séparateur |)
       const extracted = await extractDocumentTextLocally(file);
       setExtractionInfo(extracted);
 
-      // Étape 2 : Analyse par le service IA unifié (Groq / Google Gemini + bascule auto)
+      // Étape 2 : Extraction exhaustive zéro-invention via le service IA unifié
       setAnalysisStage("analyzing");
       setLastAnalysisAiMeta(null);
-      const { drafts: results, aiMeta } = await analyzeEcosWithAi({
+      const { stations: results, aiMeta } = await analyzeEcosWithAi({
         extractedText: extracted.text,
         sourceFilename: extracted.fileName,
         folder: importFolder,
@@ -333,12 +306,12 @@ export default function EcosPage() {
         model: geminiSettings.model ?? ECOS_GEMINI_PRIMARY_MODEL,
       });
 
-      // Étape 3 : 1 ou plusieurs fiches ECOS prêtes !
+      // Étape 3 : 1 ou plusieurs stations ECOS complètes prêtes à relire !
       setLastAnalysisAiMeta(aiMeta);
-      openAnalyzedDrafts(results);
+      openAnalyzedStations(results);
       showToast(
         "success",
-        `${results.length} cas ECOS détecté${
+        `${results.length} station${results.length > 1 ? "s" : ""} ECOS extraite${
           results.length > 1 ? "s" : ""
         } depuis ${extracted.fileName} — dossier « ${importFolder} » (${formatAiModelBadge(aiMeta)}).`
       );
@@ -352,7 +325,7 @@ export default function EcosPage() {
     }
   };
 
-  // Flux 2 : Analyse d'un texte brut collé (mono ou multi-stations)
+  // Flux 2 : Extraction d'un texte brut collé (mono ou multi-stations)
   const handleAnalyzeRawText = async (rawText: string) => {
     if (!isAdmin) return;
     if (!importFolder) {
@@ -376,7 +349,7 @@ export default function EcosPage() {
     setLastAnalysisAiMeta(null);
 
     try {
-      const { drafts: results, aiMeta } = await analyzeEcosWithAi({
+      const { stations: results, aiMeta } = await analyzeEcosWithAi({
         extractedText: rawText,
         sourceFilename: "Saisie directe",
         folder: importFolder,
@@ -386,10 +359,10 @@ export default function EcosPage() {
         model: geminiSettings.model ?? ECOS_GEMINI_PRIMARY_MODEL,
       });
       setLastAnalysisAiMeta(aiMeta);
-      openAnalyzedDrafts(results);
+      openAnalyzedStations(results);
       showToast(
         "success",
-        `${results.length} cas ECOS structuré${
+        `${results.length} station${results.length > 1 ? "s" : ""} ECOS structurée${
           results.length > 1 ? "s" : ""
         } — dossier « ${importFolder} » (${formatAiModelBadge(aiMeta)}).`
       );
@@ -403,7 +376,7 @@ export default function EcosPage() {
     }
   };
 
-  // Flux 3 : Charger un exemple multi-stations (2 cas ECOS) pour tester l'éditeur & le batch insert
+  // Flux 3 : Charger un exemple multi-stations (2 stations ECOS facultaires complètes)
   const handleLoadDemo = () => {
     if (!isAdmin) return;
     const targetFolder: EcosCaseFolder = importFolder || "ECOS facultaire";
@@ -413,18 +386,20 @@ export default function EcosPage() {
     setAnalysisError(null);
     setCreatedVrLink(null);
     setExtractionInfo(null);
-    const demoDrafts = createDemoMultiEcosDrafts(targetFolder);
-    openAnalyzedDrafts(demoDrafts);
+    const demoStations = createDemoMultiEcosStations(targetFolder);
+    openAnalyzedStations(demoStations);
     showToast(
       "success",
-      `Livret d'exemple chargé (${demoDrafts.length} cas ECOS prêts à relire · ${targetFolder}).`
+      `Livret d'exemple chargé (${demoStations.length} stations ECOS prêtes à relire · ${targetFolder}).`
     );
   };
 
   const handleChangeBatchFolder = (nextFolder: EcosCaseFolder) => {
     if (!isAdmin) return;
     setImportFolder(nextFolder);
-    setDrafts((prev) => prev.map((item) => ({ ...item, folder: nextFolder })));
+    setImportedStations((prev) =>
+      prev.map((item) => ({ ...item, folder: nextFolder }))
+    );
   };
 
   // Déplacement rapide d'une station ECOS existante vers un autre sous-dossier
@@ -435,9 +410,22 @@ export default function EcosPage() {
     if (!isAdmin) return;
     setMovingCaseId(targetCase.id);
 
-    const nextAnalysis = {
-      ...((targetCase.ai_analysis ?? {}) as Record<string, unknown>),
+    const existingAnalysis = (targetCase.ai_analysis ?? {}) as Record<
+      string,
+      unknown
+    >;
+    const existingStecos = existingAnalysis.stecos_station;
+    const nextAnalysis: Record<string, unknown> = {
+      ...existingAnalysis,
       folder: nextFolder,
+      ...(existingStecos && typeof existingStecos === "object"
+        ? {
+            stecos_station: {
+              ...(existingStecos as Record<string, unknown>),
+              folder: nextFolder,
+            },
+          }
+        : {}),
     };
 
     try {
@@ -455,10 +443,15 @@ export default function EcosPage() {
               : c
           )
         );
-        setDrafts((prev) =>
-          prev.map((d) =>
-            d.id === targetCase.id ? { ...d, folder: nextFolder } : d
+        setImportedStations((prev) =>
+          prev.map((s) =>
+            s.savedCaseId === targetCase.id ? { ...s, folder: nextFolder } : s
           )
+        );
+        setGeneratedStation((prev) =>
+          prev && prev.savedCaseId === targetCase.id
+            ? { ...prev, folder: nextFolder }
+            : prev
         );
         showToast(
           "success",
@@ -502,10 +495,15 @@ export default function EcosPage() {
         setCases((prev) =>
           prev.map((c) => (c.id === updated.id ? updated : c))
         );
-        setDrafts((prev) =>
-          prev.map((d) =>
-            d.id === updated.id ? { ...d, folder: nextFolder } : d
+        setImportedStations((prev) =>
+          prev.map((s) =>
+            s.savedCaseId === updated.id ? { ...s, folder: nextFolder } : s
           )
+        );
+        setGeneratedStation((prev) =>
+          prev && prev.savedCaseId === updated.id
+            ? { ...prev, folder: nextFolder }
+            : prev
         );
       }
 
@@ -515,15 +513,15 @@ export default function EcosPage() {
     }
   };
 
-  const handleUpdateActiveDraft = (updated: StructuredEcosDraft) => {
+  const handleUpdateActiveImportedStation = (updated: StecosStation) => {
     if (!isAdmin) return;
-    setDrafts((prev) =>
-      prev.map((item, idx) => (idx === activeDraftIndex ? updated : item))
+    setImportedStations((prev) =>
+      prev.map((item, idx) => (idx === activeStationIndex ? updated : item))
     );
   };
 
   const handleToggleSelectKey = (key: string) => {
-    setSelectedDraftKeys((prev) => {
+    setSelectedStationKeys((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
       else next.add(key);
@@ -532,24 +530,24 @@ export default function EcosPage() {
   };
 
   const handleToggleSelectAll = () => {
-    const allKeys = drafts.map((d, idx) => getDraftKey(d, idx));
-    const allChecked = allKeys.every((k) => selectedDraftKeys.has(k));
-    setSelectedDraftKeys(allChecked ? new Set() : new Set(allKeys));
+    const allKeys = importedStations.map((s, idx) => getStationKey(s, idx));
+    const allChecked = allKeys.every((k) => selectedStationKeys.has(k));
+    setSelectedStationKeys(allChecked ? new Set() : new Set(allKeys));
   };
 
-  // Enregistrement EN LOT (batch insert) de tous les cas sélectionnés dans `public.ecos_cases`
+  // Enregistrement EN LOT (batch insert) de toutes les stations sélectionnées dans `public.ecos_cases`
   const handleBatchSaveSelected = async () => {
     if (!isAdmin) return;
-    const selectedEntries = drafts
-      .map((draft, idx) => ({
-        draft,
+    const selectedEntries = importedStations
+      .map((station, idx) => ({
+        station,
         idx,
-        key: getDraftKey(draft, idx),
+        key: getStationKey(station, idx),
       }))
-      .filter((entry) => selectedDraftKeys.has(entry.key));
+      .filter((entry) => selectedStationKeys.has(entry.key));
 
     if (selectedEntries.length === 0) {
-      showToast("error", "Sélectionnez au moins un cas ECOS à enregistrer.");
+      showToast("error", "Sélectionnez au moins une station ECOS à enregistrer.");
       return;
     }
 
@@ -561,16 +559,16 @@ export default function EcosPage() {
         const createdBatch: EcosCase[] = [];
         const updatedIds = new Map<number, string>();
 
-        selectedEntries.forEach(({ draft, idx }, offset) => {
-          const payload = ecosDraftToDbPayload(draft, {
+        selectedEntries.forEach(({ station, idx }, offset) => {
+          const payload = stecosStationToDbPayload(station, {
             userId: "preview-local-user",
             creatorName: currentCreatorName,
             matchedSddId: null,
           });
-          if (draft.id) {
+          if (station.savedCaseId) {
             setCases((prev) =>
               prev.map((c) =>
-                c.id === draft.id
+                c.id === station.savedCaseId
                   ? ({ ...c, ...payload, updated_at: now } as EcosCase)
                   : c
               )
@@ -589,16 +587,20 @@ export default function EcosPage() {
 
         if (createdBatch.length > 0) {
           setCases((prev) => [...createdBatch, ...prev]);
-          setDrafts((prev) =>
-            prev.map((d, idx) =>
-              updatedIds.has(idx) ? { ...d, id: updatedIds.get(idx) } : d
+          setImportedStations((prev) =>
+            prev.map((s, idx) =>
+              updatedIds.has(idx)
+                ? { ...s, savedCaseId: updatedIds.get(idx) }
+                : s
             )
           );
         }
 
         showToast(
           "success",
-          `${selectedEntries.length} cas ECOS enregistrés en lot (aperçu local).`
+          `${selectedEntries.length} station${
+            selectedEntries.length > 1 ? "s" : ""
+          } ECOS enregistrée${selectedEntries.length > 1 ? "s" : ""} en lot (aperçu local).`
         );
         return;
       }
@@ -610,7 +612,7 @@ export default function EcosPage() {
       const uniqueSddNumbers = Array.from(
         new Set(
           selectedEntries
-            .map((e) => e.draft.sdd_number)
+            .map((e) => e.station.informations_et_liens.sdd_numero)
             .filter((n): n is number => typeof n === "number" && n > 0)
         )
       );
@@ -631,23 +633,27 @@ export default function EcosPage() {
         );
       }
 
-      const toInsertEntries = selectedEntries.filter((e) => !e.draft.id);
-      const toUpdateEntries = selectedEntries.filter((e) => Boolean(e.draft.id));
+      const toInsertEntries = selectedEntries.filter(
+        (e) => !e.station.savedCaseId
+      );
+      const toUpdateEntries = selectedEntries.filter((e) =>
+        Boolean(e.station.savedCaseId)
+      );
 
-      const insertedIdByDraftIdx = new Map<number, string>();
+      const insertedIdByIdx = new Map<number, string>();
       const newlyInsertedCases: EcosCase[] = [];
 
-      // 1. Batch INSERT en une seule requête Supabase pour tous les nouveaux cas
+      // 1. Batch INSERT en une seule requête Supabase
       if (toInsertEntries.length > 0) {
-        const insertPayloads = toInsertEntries.map(({ draft }) =>
-          ecosDraftToDbPayload(draft, {
+        const insertPayloads = toInsertEntries.map(({ station }) => {
+          const sddNum = station.informations_et_liens.sdd_numero;
+          return stecosStationToDbPayload(station, {
             userId: user?.id ?? null,
             creatorName: currentCreatorName,
-            matchedSddId: draft.sdd_number
-              ? sddIdByNumber.get(draft.sdd_number) ?? null
-              : null,
-          })
-        );
+            matchedSddId:
+              sddNum > 0 ? sddIdByNumber.get(sddNum) ?? null : null,
+          });
+        });
 
         let insertRes = await supabase
           .from("ecos_cases")
@@ -675,27 +681,26 @@ export default function EcosPage() {
         insertedRows.forEach((row, i) => {
           const correspondingEntry = toInsertEntries[i];
           if (correspondingEntry) {
-            insertedIdByDraftIdx.set(correspondingEntry.idx, row.id);
+            insertedIdByIdx.set(correspondingEntry.idx, row.id);
           }
           newlyInsertedCases.push(row);
         });
       }
 
-      // 2. Mise à jour des cas déjà enregistrés éventuellement cochés
+      // 2. Mise à jour des stations déjà enregistrées éventuellement cochées
       const updatedCasesMap = new Map<string, EcosCase>();
-      for (const { draft } of toUpdateEntries) {
-        const payload = ecosDraftToDbPayload(draft, {
+      for (const { station } of toUpdateEntries) {
+        const sddNum = station.informations_et_liens.sdd_numero;
+        const payload = stecosStationToDbPayload(station, {
           userId: user?.id ?? null,
           creatorName: currentCreatorName,
-          matchedSddId: draft.sdd_number
-            ? sddIdByNumber.get(draft.sdd_number) ?? null
-            : null,
+          matchedSddId: sddNum > 0 ? sddIdByNumber.get(sddNum) ?? null : null,
         });
 
         let updateRes = await supabase
           .from("ecos_cases")
           .update(payload)
-          .eq("id", draft.id!)
+          .eq("id", station.savedCaseId!)
           .select("*")
           .single();
 
@@ -703,7 +708,7 @@ export default function EcosPage() {
           updateRes = await supabase
             .from("ecos_cases")
             .update(stripTopLevelFolder(payload))
-            .eq("id", draft.id!)
+            .eq("id", station.savedCaseId!)
             .select("*")
             .single();
         }
@@ -716,13 +721,12 @@ export default function EcosPage() {
         }
       }
 
-      // Synchronise les IDs dans les brouillons + la bibliothèque
-      if (insertedIdByDraftIdx.size > 0) {
-        setDrafts((prev) =>
-          prev.map((d, idx) =>
-            insertedIdByDraftIdx.has(idx)
-              ? { ...d, id: insertedIdByDraftIdx.get(idx) }
-              : d
+      if (insertedIdByIdx.size > 0) {
+        setImportedStations((prev) =>
+          prev.map((s, idx) =>
+            insertedIdByIdx.has(idx)
+              ? { ...s, savedCaseId: insertedIdByIdx.get(idx) }
+              : s
           )
         );
       }
@@ -736,38 +740,43 @@ export default function EcosPage() {
 
       showToast(
         "success",
-        `${selectedEntries.length} cas ECOS enregistré${
+        `${selectedEntries.length} station${
           selectedEntries.length > 1 ? "s" : ""
-        } dans la Base ECOS !`
+        } ECOS enregistrée${selectedEntries.length > 1 ? "s" : ""} dans la Base ECOS !`
       );
     } finally {
       setSavingBatch(false);
     }
   };
 
-  // Sauvegarde individuelle de la fiche active dans `public.ecos_cases`
+  // Sauvegarde individuelle de la station active dans `public.ecos_cases`
   const handleSaveSingleActive = async () => {
-    if (!isAdmin || !activeDraft) return;
+    if (!isAdmin || !activeImportedStation) return;
     setSavingCase(true);
 
     try {
+      const targetFolder = activeImportedStation.folder ?? "ECOS facultaire";
+
       if (isPreviewMode || !supabaseConfigured) {
         const now = new Date().toISOString();
-        const payload = ecosDraftToDbPayload(activeDraft, {
+        const payload = stecosStationToDbPayload(activeImportedStation, {
           userId: "preview-local-user",
           creatorName: currentCreatorName,
           matchedSddId: null,
         });
 
-        if (activeDraft.id) {
+        if (activeImportedStation.savedCaseId) {
           setCases((prev) =>
             prev.map((c) =>
-              c.id === activeDraft.id
+              c.id === activeImportedStation.savedCaseId
                 ? ({ ...c, ...payload, updated_at: now } as EcosCase)
                 : c
             )
           );
-          showToast("success", "Fiche ECOS mise à jour (aperçu local).");
+          showToast(
+            "success",
+            `Fiche ECOS mise à jour dans « ${targetFolder} » (aperçu local).`
+          );
         } else {
           const id = `preview-ecos-${Date.now()}`;
           const created = {
@@ -777,10 +786,13 @@ export default function EcosPage() {
             updated_at: now,
           } as EcosCase;
           setCases((prev) => [created, ...prev]);
-          handleUpdateActiveDraft({ ...activeDraft, id });
+          handleUpdateActiveImportedStation({
+            ...activeImportedStation,
+            savedCaseId: id,
+          });
           showToast(
             "success",
-            "Fiche ECOS enregistrée dans la base (aperçu local)."
+            `Fiche ECOS enregistrée dans « ${targetFolder} » (aperçu local).`
           );
         }
         return;
@@ -790,27 +802,28 @@ export default function EcosPage() {
       if (!supabase) return;
 
       let matchedSddId: string | null = null;
-      if (activeDraft.sdd_number) {
+      const sddNum = activeImportedStation.informations_et_liens.sdd_numero;
+      if (sddNum > 0) {
         const { data: sddRow } = await supabase
           .from("ecos_sdd")
           .select("id")
-          .eq("sdd_number", activeDraft.sdd_number)
+          .eq("sdd_number", sddNum)
           .limit(1)
           .maybeSingle();
         matchedSddId = (sddRow as { id?: string } | null)?.id ?? null;
       }
 
-      const payload = ecosDraftToDbPayload(activeDraft, {
+      const payload = stecosStationToDbPayload(activeImportedStation, {
         userId: user?.id ?? null,
         creatorName: currentCreatorName,
         matchedSddId,
       });
 
-      if (activeDraft.id) {
+      if (activeImportedStation.savedCaseId) {
         let updateRes = await supabase
           .from("ecos_cases")
           .update(payload)
-          .eq("id", activeDraft.id)
+          .eq("id", activeImportedStation.savedCaseId)
           .select("*")
           .single();
 
@@ -818,7 +831,7 @@ export default function EcosPage() {
           updateRes = await supabase
             .from("ecos_cases")
             .update(stripTopLevelFolder(payload))
-            .eq("id", activeDraft.id)
+            .eq("id", activeImportedStation.savedCaseId)
             .select("*")
             .single();
         }
@@ -841,7 +854,7 @@ export default function EcosPage() {
         }
         showToast(
           "success",
-          `Fiche ECOS mise à jour dans « ${activeDraft.folder} ».`
+          `Fiche ECOS mise à jour dans « ${payload.folder} ».`
         );
       } else {
         let insertRes = await supabase
@@ -871,11 +884,14 @@ export default function EcosPage() {
         if (data) {
           const created = data as EcosCase;
           setCases((prev) => [created, ...prev]);
-          handleUpdateActiveDraft({ ...activeDraft, id: created.id });
+          handleUpdateActiveImportedStation({
+            ...activeImportedStation,
+            savedCaseId: created.id,
+          });
         }
         showToast(
           "success",
-          `Fiche ECOS enregistrée dans « ${activeDraft.folder} » !`
+          `Fiche ECOS enregistrée dans « ${payload.folder} » !`
         );
       }
     } finally {
@@ -883,14 +899,15 @@ export default function EcosPage() {
     }
   };
 
-  // Passerelle 1-clic : Créer un scénario VR dans `public.ecos_sdd` à partir de la fiche active
+  // Passerelle 1-clic : Créer un scénario VR dans `public.ecos_sdd` à partir de la station active
   const handleCreateVrScenario = async () => {
-    if (!isAdmin || !activeDraft) return;
+    if (!isAdmin || !activeImportedStation) return;
 
-    if (!activeDraft.sdd_number) {
+    const info = activeImportedStation.informations_et_liens;
+    if (!info.sdd_numero || info.sdd_numero <= 0) {
       showToast(
         "error",
-        "Sélectionnez d'abord une Situation de Départ (SDD) dans la fiche ECOS avant de créer le scénario VR."
+        "Sélectionnez d'abord une Situation de Départ (SDD) dans « 1. Informations & Liens » avant de créer le scénario VR."
       );
       return;
     }
@@ -899,9 +916,12 @@ export default function EcosPage() {
     setCreatedVrLink(null);
 
     try {
-      const sddNum = activeDraft.sdd_number;
+      const sddNum = info.sdd_numero;
       const sddCode = formatSddCode(sddNum);
-      const sddTitle = activeDraft.sdd_title || activeDraft.title;
+      const sddTitle = info.sdd_intitule || info.titre_station;
+      const stationCompetences: EcosCompetence[] = info.domaine_secondaire
+        ? [info.domaine_principal, info.domaine_secondaire]
+        : [info.domaine_principal];
 
       if (isPreviewMode || !supabaseConfigured) {
         setCreatedVrLink(sddCode);
@@ -947,7 +967,7 @@ export default function EcosPage() {
         getItemCompetences(sc).forEach((c) => takenCompetences.add(c));
       });
 
-      const availableComps = activeDraft.competences.filter(
+      const availableComps = stationCompetences.filter(
         (c) => !takenCompetences.has(c)
       );
 
@@ -966,28 +986,31 @@ export default function EcosPage() {
         famille: getSddFamilyByNumber(sddNum),
         competence: availableComps[0],
         competences: availableComps,
-        specialties: activeDraft.specialty ? [activeDraft.specialty] : [],
+        specialties: info.specialite ? [info.specialite] : [],
         vr_status: "en_cours_de_creation",
         vr_priority: availableComps.includes("Urgence vitale")
           ? "critique"
           : "haute",
         vr_environment:
-          activeDraft.docimology.vr_environment_suggestion ||
+          info.lieu_de_soins ||
+          activeImportedStation.synopsis.etudiant.lieu ||
           "Box des urgences",
         vr_scenario_summary:
-          activeDraft.docimology.vr_pitch || activeDraft.candidate_brief.context,
+          activeImportedStation.synopsis.examinateur.explication_scenario ||
+          activeImportedStation.synopsis.etudiant.contexte_clinique,
         created_by: user?.id ?? null,
         created_by_name: currentCreatorName,
         metadata: {
           is_vr_scenario: true,
           competences: availableComps,
           pedagogical_objective:
-            activeDraft.docimology.vr_pedagogical_objective ||
-            activeDraft.candidate_brief.mission,
-          prerequisites: `Basé sur la fiche ECOS « ${activeDraft.title} »`,
+            activeImportedStation.synopsis.etudiant.consignes_vous_devez.join(
+              " · "
+            ),
+          prerequisites: `Basé sur la fiche ECOS « ${info.titre_station} »`,
           vr_format: "3d_realtime",
           target_headset: "Meta Quest 3",
-          estimated_duration_min: activeDraft.duration_minutes || 8,
+          estimated_duration_min: activeImportedStation.duration_minutes || 8,
         },
       };
 
@@ -1065,7 +1088,12 @@ export default function EcosPage() {
     try {
       if (isPreviewMode || !supabaseConfigured) {
         setCases((prev) => prev.filter((c) => c.id !== target.id));
-        setDrafts((prev) => prev.filter((d) => d.id !== target.id));
+        setImportedStations((prev) =>
+          prev.filter((s) => s.savedCaseId !== target.id)
+        );
+        setGeneratedStation((prev) =>
+          prev && prev.savedCaseId === target.id ? null : prev
+        );
         setDeleteTarget(null);
         showToast("success", "Cas ECOS supprimé (aperçu local).");
         return;
@@ -1085,7 +1113,12 @@ export default function EcosPage() {
       }
 
       setCases((prev) => prev.filter((c) => c.id !== target.id));
-      setDrafts((prev) => prev.filter((d) => d.id !== target.id));
+      setImportedStations((prev) =>
+        prev.filter((s) => s.savedCaseId !== target.id)
+      );
+      setGeneratedStation((prev) =>
+        prev && prev.savedCaseId === target.id ? null : prev
+      );
       setDeleteTarget(null);
       showToast("success", "Cas ECOS supprimé de Supabase.");
     } finally {
@@ -1094,9 +1127,9 @@ export default function EcosPage() {
   };
 
   const closeEditorSession = () => {
-    setDrafts([]);
-    setActiveDraftIndex(0);
-    setSelectedDraftKeys(new Set());
+    setImportedStations([]);
+    setActiveStationIndex(0);
+    setSelectedStationKeys(new Set());
     setIsBatchReviewSession(false);
     setAnalysisStage("idle");
     setCreatedVrLink(null);
@@ -1433,7 +1466,7 @@ export default function EcosPage() {
               : `Google Gemini · ${ECOS_GEMINI_PRIMARY_MODEL}`
           }
           aiMeta={lastAnalysisAiMeta}
-          detectedCount={drafts.length}
+          detectedCount={importedStations.length}
         />
       )}
 
@@ -1445,18 +1478,18 @@ export default function EcosPage() {
           <AiFallbackNotice meta={lastAnalysisAiMeta} />
         )}
 
-      {/* Panneau récapitulatif multi-cas avec cases à cocher & enregistrement en lot (Admin uniquement) */}
+      {/* Panneau récapitulatif multi-stations avec cases à cocher & enregistrement en lot (Admin uniquement) */}
       {isAdmin &&
         workspaceTab === "import" &&
         isBatchReviewSession &&
-        drafts.length > 0 && (
+        importedStations.length > 0 && (
           <MultiEcosReviewPanel
-            drafts={drafts}
-            activeIndex={activeDraftIndex}
-            selectedKeys={selectedDraftKeys}
+            stations={importedStations}
+            activeIndex={activeStationIndex}
+            selectedKeys={selectedStationKeys}
             savingBatch={savingBatch}
             onSelectActiveIndex={(idx) => {
-              setActiveDraftIndex(idx);
+              setActiveStationIndex(idx);
               setCreatedVrLink(null);
             }}
             onToggleSelectKey={handleToggleSelectKey}
@@ -1487,26 +1520,18 @@ export default function EcosPage() {
         </div>
       )}
 
-      {/* Vue résultat / Éditeur de la fiche ECOS active */}
-      {activeDraft && (workspaceTab === "import" || !isAdmin) && (
-        <EcosCaseEditor
-          draft={activeDraft}
-          readOnly={!isAdmin}
-          onChange={handleUpdateActiveDraft}
-          onSaveToDatabase={handleSaveSingleActive}
-          onCreateVrScenario={handleCreateVrScenario}
-          onOpenStecosEditor={
-            isAdmin && activeSavedStecosStation
-              ? () => {
-                  setGeneratedStation(activeSavedStecosStation);
-                  setWorkspaceTab("generate");
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }
-              : undefined
-          }
-          onClose={closeEditorSession}
+      {/* Vue unifiée d'affichage & édition (même composant STECOS pour importés et IA) */}
+      {activeImportedStation && (workspaceTab === "import" || !isAdmin) && (
+        <StecosStationEditor
+          station={activeImportedStation}
           saving={savingCase}
+          readOnly={!isAdmin}
           creatingVr={creatingVr}
+          closeLabel={activeImportedStation.savedCaseId ? "Fermer" : "Annuler / Réinitialiser"}
+          onChange={handleUpdateActiveImportedStation}
+          onSaveToDatabase={handleSaveSingleActive}
+          onCreateVrScenario={isAdmin ? handleCreateVrScenario : undefined}
+          onClose={closeEditorSession}
         />
       )}
 
@@ -1531,11 +1556,12 @@ export default function EcosPage() {
             title: c.title,
           })
         }
-        onOpenCase={(draft) => {
+        onOpenCase={(ecosCase) => {
+          const unified = ecosCaseToStecosStation(ecosCase);
           setWorkspaceTab("import");
-          setDrafts([draft]);
-          setActiveDraftIndex(0);
-          setSelectedDraftKeys(new Set([getDraftKey(draft, 0)]));
+          setImportedStations([unified]);
+          setActiveStationIndex(0);
+          setSelectedStationKeys(new Set([getStationKey(unified, 0)]));
           setIsBatchReviewSession(false);
           setAnalysisStage("ready");
           setCreatedVrLink(null);

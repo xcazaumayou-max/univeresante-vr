@@ -590,26 +590,38 @@ export function EcosCaseViewerModal({
 
                     <div className="divide-y divide-[#E2E8F0] rounded-xl border border-[#E2E8F0]">
                       {stecosStation.grille_evaluation.aptitudes_cliniques.map(
-                        (item, idx) => (
-                          <div
-                            key={item.id || idx}
-                            className="flex items-start justify-between gap-3 p-3 bg-white"
-                          >
-                            <div className="min-w-0">
-                              <p className="text-xs font-semibold text-[#0B1E36]">
-                                {idx + 1}. {item.libelle}
-                              </p>
-                              {item.criteres_acceptation && (
-                                <p className="mt-1 text-[11px] text-[#64748B]">
-                                  {item.criteres_acceptation}
+                        (item, idx) => {
+                          const pts =
+                            typeof item.points === "number" &&
+                            Number.isFinite(item.points)
+                              ? item.points
+                              : 1;
+                          const badgeText = item.bareme?.trim()
+                            ? item.bareme.trim()
+                            : pts === 1
+                            ? "0 / 1"
+                            : `${pts} pt${pts > 1 ? "s" : ""}`;
+                          return (
+                            <div
+                              key={item.id || idx}
+                              className="flex items-start justify-between gap-3 p-3 bg-white"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-semibold text-[#0B1E36]">
+                                  {idx + 1}. {item.libelle}
                                 </p>
-                              )}
+                                {item.criteres_acceptation && (
+                                  <p className="mt-1 text-[11px] text-[#64748B]">
+                                    {item.criteres_acceptation}
+                                  </p>
+                                )}
+                              </div>
+                              <span className="shrink-0 rounded-md bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
+                                {badgeText}
+                              </span>
                             </div>
-                            <span className="shrink-0 rounded-md bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
-                              0 / 1
-                            </span>
-                          </div>
-                        )
+                          );
+                        }
                       )}
                     </div>
                   </section>

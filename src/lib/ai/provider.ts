@@ -26,8 +26,8 @@ export const GROQ_DEFAULT_MAX_USER_CHARS = 18_000;
 export const LONG_DOCUMENT_CHAR_THRESHOLD = 18_000;
 
 /** Délai maximal (ms) avant de considérer Google Gemini en dépassement de délai */
-const GEMINI_TIMEOUT_MS = 45_000;
-const GROQ_TIMEOUT_MS = 45_000;
+const GEMINI_TIMEOUT_MS = 90_000;
+const GROQ_TIMEOUT_MS = 60_000;
 
 export interface AiExecutionMeta {
   provider: AiProvider;

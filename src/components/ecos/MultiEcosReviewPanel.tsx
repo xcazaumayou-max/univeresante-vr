@@ -17,15 +17,12 @@ import {
   ECOS_CASE_FOLDERS,
   type EcosCaseFolder,
 } from "@/types/database";
-import {
-  computeGridTotalPoints,
-  ECOS_FOLDER_META,
-  type StructuredEcosDraft,
-} from "@/lib/ecos/types";
+import { ECOS_FOLDER_META } from "@/lib/ecos/types";
+import type { StecosStation } from "@/lib/ecos/stecos-generator";
 import { cn } from "@/lib/utils";
 
 interface MultiEcosReviewPanelProps {
-  drafts: StructuredEcosDraft[];
+  stations: StecosStation[];
   activeIndex: number;
   selectedKeys: Set<string>;
   savingBatch: boolean;
@@ -37,12 +34,25 @@ interface MultiEcosReviewPanelProps {
   onDismissBatch: () => void;
 }
 
-export function getDraftKey(draft: StructuredEcosDraft, index: number): string {
-  return draft.clientKey || draft.id || `case-${index}`;
+export function getStationKey(station: StecosStation, index: number): string {
+  return station.clientKey || station.savedCaseId || `station-${index}`;
+}
+
+export function computeStationTotalPoints(station: StecosStation): number {
+  const clinicalPts = station.grille_evaluation.aptitudes_cliniques.reduce(
+    (sum, item) =>
+      sum +
+      (typeof item.points === "number" && Number.isFinite(item.points)
+        ? item.points
+        : 1),
+    0
+  );
+  const commPts = station.grille_evaluation.communication_attitudes.length;
+  return Math.round((clinicalPts + commPts) * 100) / 100;
 }
 
 export function MultiEcosReviewPanel({
-  drafts,
+  stations,
   activeIndex,
   selectedKeys,
   savingBatch,
@@ -53,15 +63,17 @@ export function MultiEcosReviewPanel({
   onBatchSave,
   onDismissBatch,
 }: MultiEcosReviewPanelProps) {
-  if (drafts.length === 0) return null;
+  if (stations.length === 0) return null;
 
-  const totalDetected = drafts.length;
-  const selectedCount = drafts.filter((d, idx) =>
-    selectedKeys.has(getDraftKey(d, idx))
+  const totalDetected = stations.length;
+  const selectedCount = stations.filter((s, idx) =>
+    selectedKeys.has(getStationKey(s, idx))
   ).length;
   const allSelected = selectedCount === totalDetected;
-  const savedCount = drafts.filter((d) => Boolean(d.id)).length;
-  const uniqueFolders = Array.from(new Set(drafts.map((d) => d.folder)));
+  const savedCount = stations.filter((s) => Boolean(s.savedCaseId)).length;
+  const uniqueFolders = Array.from(
+    new Set(stations.map((s) => s.folder ?? "ECOS facultaire"))
+  );
   const batchFolderValue: EcosCaseFolder | "" =
     uniqueFolders.length === 1 ? uniqueFolders[0] : "";
 
@@ -72,20 +84,21 @@ export function MultiEcosReviewPanel({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-display text-base sm:text-lg font-bold text-[#0B1E36]">
-              🎉 {totalDetected} cas ECOS détecté{totalDetected > 1 ? "s" : ""}{" "}
-              dans votre document
+              {totalDetected} station{totalDetected > 1 ? "s" : ""} ECOS extraite
+              {totalDetected > 1 ? "s" : ""} du document
             </h3>
             {savedCount > 0 && (
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
                 <CheckCircle2 className="h-3 w-3" />
-                {savedCount}/{totalDetected} enregistré
+                {savedCount}/{totalDetected} enregistrée
                 {savedCount > 1 ? "s" : ""}
               </span>
             )}
           </div>
           <p className="mt-0.5 text-xs text-[#475569]">
-            Cliquez sur une station pour relire et ajuster sa fiche ci-dessous,
-            cochez les cas à conserver puis enregistrez-les en lot dans Supabase.
+            Cliquez sur une station pour la consulter et l&apos;ajuster dans le
+            format complet ci-dessous, cochez les fiches à conserver puis
+            enregistrez-les en lot dans Supabase.
           </p>
         </div>
 
@@ -144,10 +157,10 @@ export function MultiEcosReviewPanel({
               <>
                 <Database className="h-3.5 w-3.5" />
                 {selectedCount > 1
-                  ? `Enregistrer les ${selectedCount} cas sélectionnés dans la Base ECOS`
+                  ? `Enregistrer les ${selectedCount} stations dans la Base ECOS`
                   : selectedCount === 1
-                  ? "Enregistrer le cas sélectionné dans la Base ECOS"
-                  : "Sélectionnez au moins 1 cas"}
+                  ? "Enregistrer la station dans la Base ECOS"
+                  : "Sélectionnez au moins 1 station"}
               </>
             )}
           </button>
@@ -164,13 +177,18 @@ export function MultiEcosReviewPanel({
         </div>
       </div>
 
-      {/* Grille de cartes / onglets dépliables avec cases à cocher */}
+      {/* Grille de cartes / onglets avec cases à cocher */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {drafts.map((draft, idx) => {
-          const key = getDraftKey(draft, idx);
+        {stations.map((station, idx) => {
+          const key = getStationKey(station, idx);
           const isChecked = selectedKeys.has(key);
           const isActive = idx === activeIndex;
-          const totalPts = computeGridTotalPoints(draft.examiner_grid);
+          const folder = station.folder ?? "ECOS facultaire";
+          const totalItems =
+            station.grille_evaluation.aptitudes_cliniques.length +
+            station.grille_evaluation.communication_attitudes.length;
+          const totalPts = computeStationTotalPoints(station);
+          const info = station.informations_et_liens;
 
           return (
             <div
@@ -194,13 +212,12 @@ export function MultiEcosReviewPanel({
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  {/* Case à cocher */}
                   <button
                     type="button"
                     aria-label={
                       isChecked
-                        ? `Désélectionner le cas #${idx + 1}`
-                        : `Sélectionner le cas #${idx + 1}`
+                        ? `Désélectionner la station #${idx + 1}`
+                        : `Sélectionner la station #${idx + 1}`
                     }
                     onClick={(e) => {
                       e.stopPropagation();
@@ -217,20 +234,20 @@ export function MultiEcosReviewPanel({
                   </button>
 
                   <span className="rounded-md bg-[#0B1E36] px-1.5 py-0.5 text-[10px] font-bold text-white">
-                    Cas #{idx + 1}
+                    Station #{idx + 1}
                   </span>
 
-                  {draft.sdd_code && (
+                  {info.sdd_code && (
                     <span className="rounded-md bg-[#EEF9FE] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#0369A1] ring-1 ring-[#00A3E0]/25">
-                      {draft.sdd_code}
+                      {info.sdd_code}
                     </span>
                   )}
                 </div>
 
-                {draft.id ? (
+                {station.savedCaseId ? (
                   <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
                     <CheckCircle2 className="h-3 w-3" />
-                    Enregistré
+                    Enregistrée
                   </span>
                 ) : (
                   <span
@@ -247,12 +264,12 @@ export function MultiEcosReviewPanel({
               </div>
 
               <h4 className="mt-2.5 line-clamp-2 font-display text-xs font-bold leading-snug text-[#0B1E36]">
-                {draft.title}
+                {info.titre_station}
               </h4>
 
-              {draft.sdd_title && (
+              {info.sdd_intitule && (
                 <p className="mt-1 truncate text-[11px] text-[#64748B]">
-                  SDD : {draft.sdd_title}
+                  SDD : {info.sdd_intitule}
                 </p>
               )}
 
@@ -261,23 +278,23 @@ export function MultiEcosReviewPanel({
                   <span
                     className={cn(
                       "inline-flex shrink-0 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold",
-                      ECOS_FOLDER_META[draft.folder].badgeCls
+                      ECOS_FOLDER_META[folder].badgeCls
                     )}
                   >
-                    {draft.folder === "ECOS IA" ? (
+                    {folder === "ECOS IA" ? (
                       <Sparkles className="h-2.5 w-2.5" />
                     ) : (
                       <Folder className="h-2.5 w-2.5" />
                     )}
-                    {draft.folder}
+                    {folder}
                   </span>
                   <span className="truncate font-medium text-[#334155]">
-                    {draft.specialty}
+                    {info.specialite}
                   </span>
                 </div>
                 <span className="inline-flex shrink-0 items-center gap-1 font-semibold text-[#8B0E3E]">
                   <ClipboardCheck className="h-3 w-3" />
-                  {totalPts}/20 pts
+                  {totalItems} items · {totalPts} pts
                 </span>
               </div>
             </div>

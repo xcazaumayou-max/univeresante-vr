@@ -1,5 +1,6 @@
 import {
   getSddFamilyByNumber,
+  inferEcosCaseFolder,
   isEcosCaseFolder,
   normalizeEcosCompetence,
   type EcosCase,
@@ -34,6 +35,10 @@ export interface StecosClinicalItem {
   id: string;
   libelle: string;
   criteres_acceptation: string;
+  /** Barème numérique exact extrait du document source (défaut : 1 pt en STECOS binaire) */
+  points?: number;
+  /** Libellé libre du barème si précisé dans une grille facultaire (ex: "0 / 1", "0 / 0,5 / 1", "2 pts") */
+  bareme?: string;
 }
 
 export interface StecosCommunicationItem {
@@ -54,7 +59,16 @@ export interface StecosGlobalPerformanceLevel {
 
 export interface StecosStation {
   savedCaseId?: string;
-  /** Sous-dossier de classement dans la Base ECOS (pré-sélectionné sur 'ECOS IA') */
+  clientKey?: string;
+  /** Origine de la station : import de document ou génération IA */
+  origin?: "import" | "ai_generated";
+  /** Fichier source d'origine lors d'un import (.pdf, .docx, .pptx ou Saisie directe) */
+  source_filename?: string | null;
+  /** Durée de la station en minutes (8 min par défaut en STECOS) */
+  duration_minutes?: number;
+  /** Compatibilité VR */
+  vr_compatible?: boolean;
+  /** Sous-dossier de classement dans la Base ECOS (pré-sélectionné sur 'ECOS IA' pour le générateur) */
   folder?: EcosCaseFolder;
   aiMeta?: AiExecutionMeta;
   informations_et_liens: {
@@ -556,6 +570,9 @@ export async function generateStecosStationWithGemini(
       performance_globale: performanceGlobale,
     },
     references_francaises: asStringArray(parsed.references_francaises),
+    origin: "ai_generated",
+    duration_minutes: 8,
+    vr_compatible: true,
     folder: "ECOS IA",
     aiMeta: {
       provider: aiResult.provider,
@@ -576,19 +593,22 @@ export function formatStecosToMarkdown(station: StecosStation): string {
   const { informations_et_liens: info, synopsis, grille_evaluation: grille } =
     station;
 
+  const durationMin = station.duration_minutes ?? 8;
   const lines: string[] = [
     `# Station ECOS — ${info.titre_station}`,
     "",
     "## 1. Informations & Liens",
-    `- **SDD ciblée** : ${info.sdd_code} — ${info.sdd_intitule} (*${info.sdd_famille}*)`,
+    info.sdd_code
+      ? `- **SDD ciblée** : ${info.sdd_code}${info.sdd_intitule ? ` — ${info.sdd_intitule}` : ""}${info.sdd_famille ? ` (*${info.sdd_famille}*)` : ""}`
+      : "",
     `- **Domaine principal** : ${info.domaine_principal}`,
     info.domaine_secondaire
       ? `- **Domaine secondaire** : ${info.domaine_secondaire}`
       : "",
     `- **Spécialité** : ${info.specialite}`,
-    `- **Durée** : 8 minutes (lecture incluse, sans question orale de l'examinateur)`,
-    `- **Tranche d'âge** : ${info.tranche_age}`,
-    `- **Lieu de soins** : ${info.lieu_de_soins}`,
+    `- **Durée** : ${durationMin} minutes`,
+    info.tranche_age ? `- **Tranche d'âge** : ${info.tranche_age}` : "",
+    info.lieu_de_soins ? `- **Lieu de soins** : ${info.lieu_de_soins}` : "",
     info.items_r2c.length > 0
       ? `- **Items R2C liés** : ${info.items_r2c.join(" ; ")}`
       : "",
@@ -653,11 +673,23 @@ export function formatStecosToMarkdown(station: StecosStation): string {
       grille.aptitudes_cliniques.length + grille.communication_attitudes.length
     } éléments)`,
     "",
-    `### Aptitudes cliniques et techniques (${grille.aptitudes_cliniques.length} items — binaire : Observé = 1 / Non observé = 0)`,
-    ...grille.aptitudes_cliniques.map(
-      (item, idx) =>
-        `${idx + 1}. **${item.libelle}** *(0 ou 1 pt)*\n   - Critères d'acceptation : ${item.criteres_acceptation}`
-    ),
+    `### Aptitudes cliniques et techniques (${grille.aptitudes_cliniques.length} items)`,
+    ...grille.aptitudes_cliniques.map((item, idx) => {
+      const pts =
+        typeof item.points === "number" && Number.isFinite(item.points)
+          ? item.points
+          : 1;
+      const ptsLabel = item.bareme?.trim()
+        ? item.bareme.trim()
+        : pts === 1
+        ? "0 ou 1 pt"
+        : `${pts} pt${pts > 1 ? "s" : ""}`;
+      return `${idx + 1}. **${item.libelle}** *(${ptsLabel})*${
+        item.criteres_acceptation
+          ? `\n   - Critères d'acceptation : ${item.criteres_acceptation}`
+          : ""
+      }`;
+    }),
     "",
     `### Communication et attitudes (${grille.communication_attitudes.length} éléments — 5 niveaux : 0 / 0,25 / 0,5 / 0,75 / 1)`,
     ...grille.communication_attitudes.map(
@@ -716,8 +748,14 @@ export function stecosStationToDbPayload(
     .filter(Boolean)
     .join("\n\n");
 
+  const durationMin = Math.max(
+    1,
+    Math.min(60, Math.round(station.duration_minutes ?? 8) || 8)
+  );
+  const isImported = station.origin === "import";
+
   const studentInstructions = [
-    "Durée impartie : 8 minutes (lecture incluse)",
+    `Durée impartie : ${durationMin} minutes`,
     contextText,
     missionText ? `Vous devez :\n${missionText}` : "",
     doNotText ? `Vous ne devez pas :\n${doNotText}` : "",
@@ -733,32 +771,52 @@ export function stecosStationToDbPayload(
     .join("\n");
 
   const patientScript = [
-    `Format PS : ${synopsis.participant_standardise.format}`,
-    `Installation : ${synopsis.participant_standardise.installation}`,
-    `Histoire clinique :\n${synopsis.participant_standardise.histoire_clinique}`,
-    `Attitude / État d'esprit :\n${synopsis.participant_standardise.attitude_etat_esprit}`,
-    `Phrase de démarrage : « ${synopsis.participant_standardise.phrase_demarrage} »`,
+    synopsis.participant_standardise.format
+      ? `Format PS : ${synopsis.participant_standardise.format}`
+      : "",
+    synopsis.participant_standardise.installation
+      ? `Installation : ${synopsis.participant_standardise.installation}`
+      : "",
+    synopsis.participant_standardise.histoire_clinique
+      ? `Histoire clinique :\n${synopsis.participant_standardise.histoire_clinique}`
+      : "",
+    synopsis.participant_standardise.attitude_etat_esprit
+      ? `Attitude / État d'esprit :\n${synopsis.participant_standardise.attitude_etat_esprit}`
+      : "",
+    synopsis.participant_standardise.phrase_demarrage
+      ? `Phrase de démarrage : « ${synopsis.participant_standardise.phrase_demarrage} »`
+      : "",
     synopsis.participant_standardise.phrases_relance.length > 0
       ? `Phrases de relance :\n${synopsis.participant_standardise.phrases_relance
           .map((p) => `• ${p}`)
           .join("\n")}`
       : "",
     conditionalText ? `Tableau conditionnel :\n${conditionalText}` : "",
-    `Réponses neutres aux questions imprévues :\n${synopsis.participant_standardise.reponses_neutres_imprevues}`,
+    synopsis.participant_standardise.reponses_neutres_imprevues
+      ? `Réponses neutres aux questions imprévues :\n${synopsis.participant_standardise.reponses_neutres_imprevues}`
+      : "",
   ]
     .filter(Boolean)
     .join("\n\n");
 
-  // Mappe les items STECOS vers examiner_grid pour compatibilité totale avec la Bibliothèque ECOS
+  // Mappe les items vers examiner_grid dans l'ordre exact pour compatibilité totale avec la Bibliothèque ECOS
   const examinerGrid: EcosCriterionItem[] = [
-    ...grille.aptitudes_cliniques.map((item, idx) => ({
-      id: item.id || `stecos-clin-${idx + 1}`,
-      competence: info.domaine_principal,
-      criterion: item.libelle,
-      type: "binaire" as const,
-      points: 1,
-      expected_detail: item.criteres_acceptation,
-    })),
+    ...grille.aptitudes_cliniques.map((item, idx) => {
+      const pts =
+        typeof item.points === "number" &&
+        Number.isFinite(item.points) &&
+        item.points >= 0
+          ? item.points
+          : 1;
+      return {
+        id: item.id || `stecos-clin-${idx + 1}`,
+        competence: info.domaine_principal,
+        criterion: item.libelle,
+        type: pts === 1 ? ("binaire" as const) : ("points" as const),
+        points: pts,
+        expected_detail: item.criteres_acceptation,
+      };
+    }),
     ...grille.communication_attitudes.map((item, idx) => ({
       id: item.id || `stecos-comm-${idx + 1}`,
       competence: (info.domaine_secondaire ??
@@ -766,25 +824,41 @@ export function stecosStationToDbPayload(
       criterion: `[Communication] ${item.libelle}`,
       type: "points" as const,
       points: 1,
-      expected_detail: `0: ${item.niveau_0} | 0,5: ${item.niveau_0_5} | 1: ${item.niveau_1}`,
+      expected_detail: [
+        item.niveau_0 ? `0: ${item.niveau_0}` : "",
+        item.niveau_0_5 ? `0,5: ${item.niveau_0_5}` : "",
+        item.niveau_1 ? `1: ${item.niveau_1}` : "",
+      ]
+        .filter(Boolean)
+        .join(" | "),
     })),
   ];
 
   const markdownFull = formatStecosToMarkdown(station);
   const folder: EcosCaseFolder = isEcosCaseFolder(station.folder)
     ? station.folder
+    : isImported
+    ? "ECOS facultaire"
     : "ECOS IA";
 
   return {
-    title: info.titre_station.trim() || `${info.sdd_code} — ${info.sdd_intitule}`,
+    title:
+      info.titre_station.trim() ||
+      (info.sdd_code
+        ? `${info.sdd_code}${info.sdd_intitule ? ` — ${info.sdd_intitule}` : ""}`
+        : "Station ECOS sans titre"),
     folder,
     sdd_id: options.matchedSddId,
-    sdd_codes: [info.sdd_code],
+    sdd_codes: info.sdd_code ? [info.sdd_code] : [],
     specialty: info.specialite.trim() || "Médecine générale",
     domain: info.domaine_principal,
     difficulty: "intermediaire" as const,
-    duration_minutes: 8,
-    source_filename: `Génération IA STECOS (${STECOS_GEMINI_MODEL})`,
+    duration_minutes: durationMin,
+    source_filename:
+      station.source_filename ??
+      (isImported
+        ? "Import document ECOS"
+        : `Génération IA STECOS (${STECOS_GEMINI_MODEL})`),
     source_storage_path: null,
     raw_content: markdownFull,
     student_instructions: studentInstructions,
@@ -792,21 +866,34 @@ export function stecosStationToDbPayload(
     examiner_grid: examinerGrid,
     ai_analysis: {
       folder,
-      sdd_number: info.sdd_numero,
+      sdd_number: info.sdd_numero > 0 ? info.sdd_numero : null,
       sdd_code: info.sdd_code,
       sdd_title: info.sdd_intitule,
       sdd_famille: info.sdd_famille,
       competences,
       candidate_brief: {
-        duration_minutes: 8,
+        duration_minutes: durationMin,
         context: contextText,
         mission: missionText,
         do_not: doNotText,
       },
       patient_profile: {
-        identity: `${synopsis.participant_standardise.format} · ${info.tranche_age}\n${synopsis.participant_standardise.histoire_clinique}`,
+        identity: [
+          synopsis.participant_standardise.format,
+          info.tranche_age,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+          .concat(
+            synopsis.participant_standardise.histoire_clinique
+              ? `\n${synopsis.participant_standardise.histoire_clinique}`
+              : ""
+          )
+          .trim(),
         attitude: synopsis.participant_standardise.attitude_etat_esprit,
-        spontaneous_statements: `« ${synopsis.participant_standardise.phrase_demarrage} »`,
+        spontaneous_statements: synopsis.participant_standardise.phrase_demarrage
+          ? `« ${synopsis.participant_standardise.phrase_demarrage} »`
+          : "",
         answers_open_questions:
           synopsis.participant_standardise.phrases_relance.join("\n"),
         answers_closed_questions: conditionalText,
@@ -833,14 +920,257 @@ export function stecosStationToDbPayload(
         vr_pedagogical_objective: "",
         vr_pitch: "",
       },
-      stecos_station: station,
+      stecos_station: {
+        ...station,
+        folder,
+        duration_minutes: durationMin,
+      },
       created_by_name: options.creatorName,
     },
-    tags: ["STECOS", "Généré IA", info.sdd_code, info.specialite].filter(
-      Boolean
-    ),
-    vr_compatible: true,
+    tags: [
+      isImported ? folder : "STECOS",
+      !isImported ? "Généré IA" : "",
+      info.sdd_code,
+      info.specialite,
+    ].filter(Boolean),
+    vr_compatible: station.vr_compatible ?? true,
     status: "analyse_ia" as const,
     created_by: options.userId,
+  };
+}
+
+/**
+ * Convertit n'importe quelle fiche enregistrée `public.ecos_cases` (importée STECOS,
+ * générée IA ou héritée de l'ancien format) vers le format unifié `StecosStation`
+ * afin que toutes les fiches utilisent le même composant de consultation et d'édition.
+ */
+export function ecosCaseToStecosStation(dbCase: EcosCase): StecosStation {
+  const analysis = (dbCase.ai_analysis ?? {}) as Record<string, unknown>;
+  const folder = inferEcosCaseFolder(dbCase);
+  const candidate = analysis.stecos_station;
+
+  if (
+    candidate &&
+    typeof candidate === "object" &&
+    "informations_et_liens" in candidate &&
+    "synopsis" in candidate &&
+    "grille_evaluation" in candidate
+  ) {
+    const existing = candidate as StecosStation;
+    return {
+      ...existing,
+      savedCaseId: dbCase.id,
+      folder,
+      source_filename: existing.source_filename ?? dbCase.source_filename,
+      duration_minutes:
+        existing.duration_minutes ?? dbCase.duration_minutes ?? 8,
+      vr_compatible: existing.vr_compatible ?? dbCase.vr_compatible,
+    };
+  }
+
+  // Repli sans perte pour les fiches héritées de l'ancien schéma avant unification
+  const rawSddNum =
+    typeof analysis.sdd_number === "number"
+      ? analysis.sdd_number
+      : dbCase.sdd_codes?.[0]
+      ? Number.parseInt(dbCase.sdd_codes[0].replace(/\D/g, ""), 10) || 0
+      : 0;
+  const official =
+    rawSddNum > 0
+      ? OFFICIAL_R2C_SDD_CATALOG.find((e) => e.sdd_number === rawSddNum) ?? null
+      : null;
+
+  const rawCompetences = Array.isArray(analysis.competences)
+    ? analysis.competences.filter((c): c is string => typeof c === "string")
+    : [];
+  const primaryComp = normalizeEcosCompetence(
+    rawCompetences[0] ?? dbCase.domain
+  );
+  const secondaryComp = rawCompetences[1]
+    ? normalizeEcosCompetence(rawCompetences[1])
+    : null;
+
+  const briefRaw = (analysis.candidate_brief ?? {}) as Record<string, unknown>;
+  const patientRaw = (analysis.patient_profile ?? {}) as Record<
+    string,
+    unknown
+  >;
+  const docRaw = (analysis.docimology ?? {}) as Record<string, unknown>;
+
+  const missionLines =
+    typeof briefRaw.mission === "string"
+      ? briefRaw.mission
+          .split(/\n+/)
+          .map((l) => l.replace(/^[•\-*]\s*/, "").trim())
+          .filter(Boolean)
+      : [];
+  const doNotLines =
+    typeof briefRaw.do_not === "string"
+      ? briefRaw.do_not
+          .split(/\n+/)
+          .map((l) => l.replace(/^[•\-*]\s*/, "").trim())
+          .filter(Boolean)
+      : [];
+
+  const rawGrid = Array.isArray(dbCase.examiner_grid)
+    ? dbCase.examiner_grid
+    : [];
+
+  const clinicalItems: StecosClinicalItem[] = [];
+  const commItems: StecosCommunicationItem[] = [];
+
+  rawGrid.forEach((entry, idx) => {
+    const rec = (entry ?? {}) as Record<string, unknown>;
+    const critText = typeof rec.criterion === "string" ? rec.criterion : "";
+    const detail =
+      typeof rec.expected_detail === "string" ? rec.expected_detail : "";
+    const pts =
+      typeof rec.points === "number" && Number.isFinite(rec.points)
+        ? rec.points
+        : 1;
+
+    if (critText.startsWith("[Communication]")) {
+      commItems.push({
+        id: typeof rec.id === "string" ? rec.id : `comm-${idx + 1}`,
+        libelle: critText.replace(/^\[Communication\]\s*/i, "").trim(),
+        niveau_0: "",
+        niveau_0_25: "",
+        niveau_0_5: detail,
+        niveau_0_75: "",
+        niveau_1: "",
+      });
+    } else {
+      clinicalItems.push({
+        id: typeof rec.id === "string" ? rec.id : `clin-${idx + 1}`,
+        libelle: critText,
+        criteres_acceptation: detail,
+        points: pts,
+      });
+    }
+  });
+
+  const closedRaw =
+    typeof patientRaw.answers_closed_questions === "string"
+      ? patientRaw.answers_closed_questions.trim()
+      : "";
+  const conditionalRows: StecosConditionalRow[] = closedRaw
+    ? closedRaw
+        .split(/\n+/)
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .map((line, idx) => {
+          const arrowParts = line.split(/\s*(?:→|->|:)\s*/);
+          return {
+            id: `cond-legacy-${idx + 1}`,
+            action_question_etudiant:
+              arrowParts.length > 1
+                ? arrowParts[0].replace(/^[•\-*]\s*/, "").trim()
+                : "Sur question ciblée",
+            reaction_reponse_ps:
+              arrowParts.length > 1
+                ? arrowParts.slice(1).join(" : ").trim()
+                : line.replace(/^[•\-*]\s*/, "").trim(),
+          };
+        })
+    : [];
+
+  return {
+    savedCaseId: dbCase.id,
+    origin: folder === "ECOS IA" ? "ai_generated" : "import",
+    folder,
+    source_filename: dbCase.source_filename,
+    duration_minutes: dbCase.duration_minutes || 8,
+    vr_compatible: dbCase.vr_compatible,
+    informations_et_liens: {
+      titre_station: dbCase.title,
+      sdd_numero: rawSddNum,
+      sdd_code:
+        (typeof analysis.sdd_code === "string" && analysis.sdd_code) ||
+        dbCase.sdd_codes?.[0] ||
+        (rawSddNum > 0 ? formatSddCode(rawSddNum) : ""),
+      sdd_intitule:
+        (typeof analysis.sdd_title === "string" && analysis.sdd_title) ||
+        official?.title ||
+        "",
+      sdd_famille:
+        rawSddNum > 0
+          ? getSddFamilyByNumber(rawSddNum)
+          : "Symptômes et signes cliniques",
+      domaine_principal: primaryComp,
+      domaine_secondaire:
+        secondaryComp && secondaryComp !== primaryComp ? secondaryComp : null,
+      specialite: dbCase.specialty || "Médecine générale",
+      items_r2c: [],
+      tranche_age: "",
+      lieu_de_soins:
+        typeof docRaw.vr_environment_suggestion === "string"
+          ? docRaw.vr_environment_suggestion
+          : "",
+    },
+    synopsis: {
+      etudiant: {
+        role: "",
+        lieu:
+          typeof docRaw.vr_environment_suggestion === "string"
+            ? docRaw.vr_environment_suggestion
+            : "",
+        contexte_clinique:
+          typeof briefRaw.context === "string"
+            ? briefRaw.context
+            : dbCase.student_instructions ?? "",
+        consignes_vous_devez: missionLines,
+        consignes_vous_ne_devez_pas: doNotLines,
+      },
+      examinateur: {
+        explication_scenario:
+          typeof docRaw.summary === "string" ? docRaw.summary : "",
+        consignes_examinateur: Array.isArray(docRaw.improvements)
+          ? docRaw.improvements
+              .filter((s): s is string => typeof s === "string")
+              .join("\n")
+          : "",
+      },
+      participant_standardise: {
+        format: "Personnage interprété",
+        installation: "",
+        histoire_clinique:
+          typeof patientRaw.identity === "string"
+            ? patientRaw.identity
+            : dbCase.patient_script ?? "",
+        attitude_etat_esprit:
+          typeof patientRaw.attitude === "string" ? patientRaw.attitude : "",
+        phrase_demarrage:
+          typeof patientRaw.spontaneous_statements === "string"
+            ? patientRaw.spontaneous_statements
+            : "",
+        phrases_relance:
+          typeof patientRaw.answers_open_questions === "string"
+            ? patientRaw.answers_open_questions
+                .split(/\n+/)
+                .map((l) => l.trim())
+                .filter(Boolean)
+            : [],
+        tableau_conditionnel: conditionalRows,
+        reponses_neutres_imprevues: "",
+      },
+      documents_et_materiel: {
+        documents_debut:
+          typeof patientRaw.clinical_constants === "string" &&
+          patientRaw.clinical_constants.trim()
+            ? patientRaw.clinical_constants
+                .split(/\n+/)
+                .map((l) => l.trim())
+                .filter(Boolean)
+            : [],
+        documents_en_cours: [],
+        accessoires_materiel: [],
+      },
+    },
+    grille_evaluation: {
+      aptitudes_cliniques: clinicalItems,
+      communication_attitudes: commItems,
+      performance_globale: [],
+    },
+    references_francaises: [],
   };
 }
