@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -27,6 +27,12 @@ import {
 
 interface EcosCompletionAssistantProps {
   station: StecosStation;
+  externalTrigger?: {
+    section: CompletionSectionId;
+    allowEnrich?: boolean;
+    nonce: number;
+  } | null;
+  onLoadingChange?: (target: "all" | CompletionSectionId | null) => void;
   onApplyStation: (
     nextStation: StecosStation,
     appliedSections: CompletionSectionId[],
@@ -100,17 +106,26 @@ function removeSectionFromProposal(
 
 export function EcosCompletionAssistant({
   station,
+  externalTrigger = null,
+  onLoadingChange,
   onApplyStation,
   onNavigateTab,
 }: EcosCompletionAssistantProps) {
   const { settings: aiSettings, isConfigured: isAiConfigured } =
     useGeminiSettings();
 
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const lastHandledNonceRef = useRef<number>(0);
+
   const [loadingTarget, setLoadingTarget] = useState<
     "all" | CompletionSectionId | null
   >(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [proposal, setProposal] = useState<EcosCompletionProposal | null>(null);
+
+  useEffect(() => {
+    onLoadingChange?.(loadingTarget);
+  }, [loadingTarget, onLoadingChange]);
 
   // Réinitialise une proposition en attente si l'utilisateur bascule sur une autre station
   const stationIdentity = station.savedCaseId || station.clientKey || "";
@@ -130,64 +145,92 @@ export function EcosCompletionAssistant({
     [proposal]
   );
 
-  if (missingSections.length === 0 && pendingSectionIds.length === 0) {
-    return null;
-  }
-
-  const handleRunCompletion = async (target: "all" | CompletionSectionId) => {
-    if (!isAiConfigured) {
-      setErrorMsg(
-        "Aucune clé API IA configurée. Ajoutez une clé Google Gemini ou Groq dans Paramètres."
-      );
-      return;
-    }
-
-    setErrorMsg(null);
-    setLoadingTarget(target);
-
-    try {
-      const result = await completeMissingEcosSections({
-        station,
-        sections: target === "all" ? undefined : [target],
-        provider: aiSettings.provider,
-        groqApiKey: aiSettings.groqApiKey,
-        geminiApiKey: aiSettings.apiKey,
-        geminiModel: aiSettings.model,
-      });
-
-      const produced = getAvailableProposalSections(result);
-      if (produced.length === 0) {
+  const handleRunCompletion = useCallback(
+    async (target: "all" | CompletionSectionId, allowEnrich = false) => {
+      if (!isAiConfigured) {
         setErrorMsg(
-          "L'IA n'a proposé aucun complément exploitable pour ces champs. Réessayez ou complétez manuellement."
+          "Aucune clé API IA configurée. Ajoutez une clé Google Gemini ou Groq dans Paramètres."
         );
         return;
       }
 
-      // Fusionne avec d'éventuelles autres sections déjà en prévisualisation
-      setProposal((prev) =>
-        prev
-          ? {
-              ...prev,
-              ...result,
-              requestedSections: Array.from(
-                new Set([
-                  ...prev.requestedSections,
-                  ...result.requestedSections,
-                ])
-              ),
-            }
-          : result
-      );
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : "Erreur lors de la complétion déduite par l'IA."
-      );
-    } finally {
-      setLoadingTarget(null);
+      setErrorMsg(null);
+      setLoadingTarget(target);
+
+      try {
+        const result = await completeMissingEcosSections({
+          station,
+          sections: target === "all" ? undefined : [target],
+          allowEnrich,
+          provider: aiSettings.provider,
+          groqApiKey: aiSettings.groqApiKey,
+          geminiApiKey: aiSettings.apiKey,
+          geminiModel: aiSettings.model,
+        });
+
+        const produced = getAvailableProposalSections(result);
+        if (produced.length === 0) {
+          setErrorMsg(
+            "L'IA n'a proposé aucun complément supplémentaire exploitable pour cette section."
+          );
+          return;
+        }
+
+        // Fusionne avec d'éventuelles autres sections déjà en prévisualisation
+        setProposal((prev) =>
+          prev
+            ? {
+                ...prev,
+                ...result,
+                requestedSections: Array.from(
+                  new Set([
+                    ...prev.requestedSections,
+                    ...result.requestedSections,
+                  ])
+                ),
+              }
+            : result
+        );
+
+        window.setTimeout(() => {
+          containerRef.current?.scrollIntoView({
+            behavior: "smooth",
+            block: "nearest",
+          });
+        }, 60);
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : "Erreur lors de la complétion déduite par l'IA."
+        );
+      } finally {
+        setLoadingTarget(null);
+      }
+    },
+    [aiSettings, isAiConfigured, station]
+  );
+
+  // Déclencheur externe depuis un bouton dédié dans une section (ex. Communication et attitudes)
+  useEffect(() => {
+    if (!externalTrigger || externalTrigger.nonce === lastHandledNonceRef.current) {
+      return;
     }
-  };
+    lastHandledNonceRef.current = externalTrigger.nonce;
+    void handleRunCompletion(
+      externalTrigger.section,
+      Boolean(externalTrigger.allowEnrich)
+    );
+  }, [externalTrigger, handleRunCompletion]);
+
+  if (
+    missingSections.length === 0 &&
+    pendingSectionIds.length === 0 &&
+    loadingTarget === null &&
+    !errorMsg
+  ) {
+    return null;
+  }
 
   const handleAcceptSection = (
     sectionId: CompletionSectionId,
@@ -231,7 +274,10 @@ export function EcosCompletionAssistant({
   const isLoading = loadingTarget !== null;
 
   return (
-    <div className="border-b border-violet-200/80 bg-gradient-to-r from-violet-50/75 via-[#EEF9FE]/60 to-white px-5 py-4 sm:px-6 space-y-3.5">
+    <div
+      ref={containerRef}
+      className="border-b border-violet-200/80 bg-gradient-to-r from-violet-50/75 via-[#EEF9FE]/60 to-white px-5 py-4 sm:px-6 space-y-3.5"
+    >
       {/* Bandeau principal de détection des sections manquantes */}
       {missingSections.length > 0 && (
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

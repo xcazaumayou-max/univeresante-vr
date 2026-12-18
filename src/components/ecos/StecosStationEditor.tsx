@@ -46,7 +46,10 @@ import {
 import { formatSddCode } from "@/lib/vr-production/constants";
 import { formatAiModelBadge } from "@/lib/ai/provider";
 import { moveArrayItem } from "@/lib/ecos/reorder";
-import type { CompletionSectionId } from "@/lib/ecos/stecos-completer";
+import {
+  detectMissingEcosSections,
+  type CompletionSectionId,
+} from "@/lib/ecos/stecos-completer";
 import { AiFallbackNotice } from "@/components/ai/AiFallbackNotice";
 import { EcosCompletionAssistant } from "@/components/ecos/EcosCompletionAssistant";
 import { ReorderControls } from "@/components/ecos/ReorderControls";
@@ -121,9 +124,25 @@ export function StecosStationEditor({
   const [suggestedSections, setSuggestedSections] = useState<
     Partial<Record<CompletionSectionId, StecosStation>>
   >({});
+  const [completionTrigger, setCompletionTrigger] = useState<{
+    section: CompletionSectionId;
+    allowEnrich?: boolean;
+    nonce: number;
+  } | null>(null);
+  const [completionLoadingTarget, setCompletionLoadingTarget] = useState<
+    "all" | CompletionSectionId | null
+  >(null);
 
   const { informations_et_liens: info, synopsis, grille_evaluation: grille } =
     station;
+
+  const commMissingReport = useMemo(
+    () =>
+      detectMissingEcosSections(station).find(
+        (rep) => rep.id === "communication"
+      ) ?? null,
+    [station]
+  );
 
   useEffect(() => {
     setSuggestedSections({});
@@ -754,6 +773,8 @@ export function StecosStationEditor({
       {!readOnly && (
         <EcosCompletionAssistant
           station={station}
+          externalTrigger={completionTrigger}
+          onLoadingChange={setCompletionLoadingTarget}
           onApplyStation={handleApplyCompletion}
           onNavigateTab={(tab) => setActiveTab(tab)}
         />
@@ -1668,6 +1689,14 @@ export function StecosStationEditor({
                     <h4 className="font-display text-sm font-bold text-[#8B0E3E]">
                       Communication et attitudes ({commCount} éléments)
                     </h4>
+                    {commMissingReport && (
+                      <span
+                        title={commMissingReport.missingDetails.join(" · ")}
+                        className="inline-flex items-center rounded-full bg-amber-50 px-2.5 py-0.5 text-[10.5px] font-semibold text-amber-800 ring-1 ring-amber-200"
+                      >
+                        Incomplet : {commMissingReport.missingDetails[0]}
+                      </span>
+                    )}
                     {renderSuggestedPill("communication")}
                   </div>
                   <p className="text-[11px] text-[#64748B]">
@@ -1676,14 +1705,43 @@ export function StecosStationEditor({
                   </p>
                 </div>
                 {!readOnly && (
-                  <button
-                    type="button"
-                    onClick={addCommItem}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[#8B0E3E]/30 bg-[#FDF2F6] px-3 py-1.5 text-xs font-semibold text-[#8B0E3E] hover:bg-[#FCE7F0]"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Ajouter un élément
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(commCount < 5 || Boolean(commMissingReport)) && (
+                      <button
+                        type="button"
+                        disabled={completionLoadingTarget !== null}
+                        onClick={() =>
+                          setCompletionTrigger({
+                            section: "communication",
+                            allowEnrich: true,
+                            nonce: Date.now(),
+                          })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-[#0284C7] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {completionLoadingTarget === "communication" ||
+                        completionLoadingTarget === "all" ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            Suggestion IA en cours…
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-3.5 w-3.5" />
+                            Compléter / Enrichir avec l&apos;IA
+                          </>
+                        )}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={addCommItem}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#8B0E3E]/30 bg-[#FDF2F6] px-3 py-1.5 text-xs font-semibold text-[#8B0E3E] hover:bg-[#FCE7F0]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Ajouter un élément
+                    </button>
+                  </div>
                 )}
               </div>
 

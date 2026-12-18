@@ -105,6 +105,85 @@ const GLOBAL_LEVEL_DEFAULTS: Array<{ score: 0 | 1 | 2 | 3 | 4; label: string }> 
   { score: 4, label: "Remarquable" },
 ];
 
+const COMM_LEVEL_KEYS = [
+  "niveau_0",
+  "niveau_0_25",
+  "niveau_0_5",
+  "niveau_0_75",
+  "niveau_1",
+] as const;
+
+const GENERIC_COMM_LABELS = new Set([
+  "communication",
+  "attitude",
+  "attitudes",
+  "communication et attitudes",
+  "communication / attitudes",
+  "aptitude",
+  "aptitude de communication",
+  "aptitudes de communication",
+  "critere de communication",
+  "critere communication",
+  "savoir-etre",
+  "savoir etre",
+  "non renseigne",
+  "non precise",
+  "a completer",
+  "a definir",
+  "aucun",
+  "n/a",
+  "na",
+]);
+
+function normalizeForCompare(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[’']/g, "'")
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * Détecte un intitulé d'aptitude de communication vide ou trop générique.
+ */
+export function isGenericOrEmptyCommLabel(label?: string | null): boolean {
+  const norm = normalizeForCompare(label ?? "");
+  if (!norm || norm.length < 4) return true;
+  if (/^[-–—_.•*?/]+$/.test(norm)) return true;
+  return GENERIC_COMM_LABELS.has(norm);
+}
+
+/**
+ * Vérifie si un descripteur de niveau (0, 0.25, 0.5, 0.75, 1) est réellement renseigné.
+ */
+export function isFilledCommDescriptor(value?: string | null): boolean {
+  const norm = normalizeForCompare(value ?? "");
+  if (!norm || norm.length < 3) return false;
+  if (/^[-–—_.•*?/]+$/.test(norm)) return false;
+  if (
+    norm === "n/a" ||
+    norm === "na" ||
+    norm === "non renseigne" ||
+    norm === "non precise" ||
+    norm === "a completer"
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Compte le nombre de niveaux comportementaux (sur 5) réellement renseignés pour une aptitude.
+ */
+export function countFilledCommLevels(item: StecosCommunicationItem): number {
+  return COMM_LEVEL_KEYS.reduce(
+    (count, key) => count + (isFilledCommDescriptor(item[key]) ? 1 : 0),
+    0
+  );
+}
+
 /**
  * Détecte automatiquement toutes les sections vides ou incomplètes d'une station ECOS
  * par rapport au schéma complet STECOS.
@@ -116,19 +195,51 @@ export function detectMissingEcosSections(
   const { informations_et_liens: info, synopsis, grille_evaluation: grille } =
     station;
 
-  // 1. Communication et attitudes (< 2 échelles)
-  const commCount = grille.communication_attitudes.length;
-  if (commCount < 2) {
+  // 1. Communication et attitudes (détection stricte sur présence, titres et 5 niveaux)
+  const commItems = Array.isArray(grille?.communication_attitudes)
+    ? grille.communication_attitudes
+    : [];
+  const commIssues: string[] = [];
+
+  const validTitledItems = commItems.filter(
+    (item) => !isGenericOrEmptyCommLabel(item?.libelle)
+  );
+  const genericOrEmptyCount = commItems.length - validTitledItems.length;
+  const incompleteLevelsCount = commItems.filter(
+    (item) => countFilledCommLevels(item) < 5
+  ).length;
+
+  if (commItems.length === 0) {
+    commIssues.push("Aucune échelle présente (2 à 5 recommandées)");
+  } else if (validTitledItems.length < 2) {
+    commIssues.push(
+      `Moins de 2 aptitudes valides (${validTitledItems.length}/2 minimum)`
+    );
+  }
+
+  if (genericOrEmptyCount > 0) {
+    commIssues.push(
+      `${genericOrEmptyCount} élément${
+        genericOrEmptyCount > 1 ? "s" : ""
+      } au titre vide ou générique`
+    );
+  }
+
+  if (incompleteLevelsCount > 0) {
+    commIssues.push(
+      `5 niveaux (0 à 1) incomplets sur ${incompleteLevelsCount} aptitude${
+        incompleteLevelsCount > 1 ? "s" : ""
+      }`
+    );
+  }
+
+  if (commIssues.length > 0) {
     reports.push({
       id: "communication",
       label: "Communication et attitudes",
       shortLabel: "Communication",
       targetTab: "grille",
-      missingDetails: [
-        commCount === 0
-          ? "Aucune échelle de communication (2 à 5 recommandées)"
-          : "1 seule échelle présente (2 à 5 recommandées)",
-      ],
+      missingDetails: commIssues,
     });
   }
 
@@ -231,10 +342,11 @@ RÈGLES IMPÉRATIVES :
 1. NE MODIFIE ET NE RÉÉCRIS JAMAIS le contenu déjà présent dans la station source. Tu proposes UNIQUEMENT des compléments pour les champs vides des sections demandées.
 2. COHÉRENCE CLINIQUE STRICTE : toutes tes propositions doivent être 100 % cohérentes avec le scénario, la spécialité, la SDD et les items cliniques déjà extraits, sans inventer de données médicales contradictoires, et strictement conformes aux recommandations françaises en vigueur (R2C / fiches LiSA / HAS / Collèges nationaux).
 3. SECTION "communication" (si demandée) :
-   - Sélectionne 2 à 5 aptitudes pertinentes pour le domaine et le scénario STRICTEMENT parmi les 14 aptitudes officielles du référentiel UNESS / Vadémécum ECOS :
+   - Conserve les aptitudes déjà présentes dans la station :
+     * Si une aptitude existante a un ou plusieurs niveaux vides parmi 0 / 0,25 / 0,5 / 0,75 / 1, renvoie cette aptitude avec le MÊME libelle exact et remplis uniquement ses niveaux vides avec des descripteurs comportementaux observables adaptés au cas.
+   - Ajoute autant d'aptitudes complémentaires pertinentes pour le domaine et le scénario afin d'atteindre 2 à 5 échelles complètes au total, sélectionnées STRICTEMENT parmi les 14 aptitudes officielles du référentiel UNESS / Vadémécum ECOS :
 ${UNESS_COMMUNICATION_APTITUDES.map((a) => `     * "${a}"`).join("\n")}
-   - Pour chaque aptitude, renseigne obligatoirement les 5 niveaux standards (0 / 0,25 / 0,5 / 0,75 / 1 point) avec des descripteurs comportementaux observables adaptés au cas.
-   - Ne duplique pas une aptitude déjà présente dans la station.
+   - Chaque aptitude renvoyée DOIT avoir ses 5 niveaux standards (0 / 0,25 / 0,5 / 0,75 / 1 point) intégralement renseignés avec des descripteurs comportementaux observables précis adaptés au cas clinique.
 4. SECTION "performance_globale" (si demandée) :
    - Propose exactement les 5 niveaux de l'échelle de performance globale (hors calcul de note) :
      0 = "Insuffisante", 1 = "Limite", 2 = "Satisfaisante", 3 = "Très satisfaisante", 4 = "Remarquable",
@@ -337,18 +449,32 @@ function buildStationContextPayload(
         })
       ),
       communication_attitudes_existantes:
-        station.grille_evaluation.communication_attitudes.map((c) => c.libelle),
+        station.grille_evaluation.communication_attitudes.map((c) => ({
+          libelle: c.libelle,
+          niveau_0: c.niveau_0,
+          niveau_0_25: c.niveau_0_25,
+          niveau_0_5: c.niveau_0_5,
+          niveau_0_75: c.niveau_0_75,
+          niveau_1: c.niveau_1,
+          niveaux_remplis: countFilledCommLevels(c),
+        })),
       performance_globale_existante:
         station.grille_evaluation.performance_globale.length,
     },
     references_francaises_existantes: station.references_francaises ?? [],
   };
 
+  const sectionDescriptions = targetSections.map((secId) => {
+    const rep = requestedReports.find((r) => r.id === secId);
+    if (rep) {
+      return `- ${rep.id} (${rep.label}) : ${rep.missingDetails.join(", ")}`;
+    }
+    return `- ${secId} : enrichir / compléter avec des éléments supplémentaires pertinents sans modifier l'existant`;
+  });
+
   return [
-    "SECTIONS MANQUANTES À COMPLÉTER UNIQUEMENT :",
-    ...requestedReports.map(
-      (r) => `- ${r.id} (${r.label}) : ${r.missingDetails.join(", ")}`
-    ),
+    "SECTIONS À COMPLÉTER / ENRICHIR UNIQUEMENT :",
+    ...sectionDescriptions,
     "",
     "CONTENU DÉJÀ EXTRAIT DE LA STATION ECOS (NE PAS MODIFIER) :",
     JSON.stringify(compactStation, null, 2),
@@ -357,11 +483,13 @@ function buildStationContextPayload(
 
 /**
  * Appelle le service IA unifié (Gemini prioritaire / Groq secours) pour proposer
- * un remplissage déduit UNIQUEMENT des sections vides demandées.
+ * un remplissage déduit UNIQUEMENT des sections vides ou ciblées.
  */
 export async function completeMissingEcosSections(params: {
   station: StecosStation;
   sections?: CompletionSectionId[];
+  /** Autorise l'enrichissement manuel d'une section ciblée même si elle n'est pas vide */
+  allowEnrich?: boolean;
   provider?: AiProvider;
   groqApiKey?: string;
   geminiApiKey?: string;
@@ -370,7 +498,9 @@ export async function completeMissingEcosSections(params: {
   const detected = detectMissingEcosSections(params.station);
   const targetSections =
     params.sections && params.sections.length > 0
-      ? params.sections.filter((s) => detected.some((d) => d.id === s))
+      ? params.allowEnrich
+        ? params.sections
+        : params.sections.filter((s) => detected.some((d) => d.id === s))
       : detected.map((d) => d.id);
 
   if (targetSections.length === 0) {
@@ -418,32 +548,58 @@ export async function completeMissingEcosSections(params: {
     },
   };
 
-  // 1. Communication et attitudes
+  // 1. Communication et attitudes (complète les niveaux vides des aptitudes existantes + propose de nouvelles aptitudes UNESS)
   if (targetSections.includes("communication")) {
-    const existingLabels = new Set(
-      params.station.grille_evaluation.communication_attitudes.map((c) =>
-        c.libelle.trim().toLowerCase()
-      )
+    const existingByNorm = new Map(
+      params.station.grille_evaluation.communication_attitudes.map((c) => [
+        normalizeForCompare(c.libelle),
+        c,
+      ])
     );
+    const seenReturned = new Set<string>();
     const rawComm = Array.isArray(parsed.communication_attitudes)
       ? parsed.communication_attitudes
       : [];
+
     const commItems: StecosCommunicationItem[] = rawComm
       .map((entry, idx): StecosCommunicationItem | null => {
         const rec = (entry ?? {}) as Record<string, unknown>;
         const libelle = asTrimmedString(rec.libelle);
-        if (!libelle || existingLabels.has(libelle.toLowerCase())) return null;
+        if (isGenericOrEmptyCommLabel(libelle)) return null;
+        const normKey = normalizeForCompare(libelle);
+        if (seenReturned.has(normKey)) return null;
+
+        const existingMatch = existingByNorm.get(normKey);
+        // Si cette aptitude existe déjà et a déjà ses 5 niveaux complets, inutile de la reproposer
+        if (existingMatch && countFilledCommLevels(existingMatch) >= 5) {
+          return null;
+        }
+
+        seenReturned.add(normKey);
         return {
-          id: `sug-comm-${stamp}-${idx + 1}`,
-          libelle,
-          niveau_0: asTrimmedString(rec.niveau_0) || "Non observé / inadapté",
+          id: existingMatch?.id || `sug-comm-${stamp}-${idx + 1}`,
+          libelle: existingMatch?.libelle || libelle,
+          niveau_0:
+            (existingMatch && isFilledCommDescriptor(existingMatch.niveau_0)
+              ? existingMatch.niveau_0
+              : asTrimmedString(rec.niveau_0)) || "Non observé / inadapté",
           niveau_0_25:
-            asTrimmedString(rec.niveau_0_25) || "Insuffisant / très partiel",
+            (existingMatch && isFilledCommDescriptor(existingMatch.niveau_0_25)
+              ? existingMatch.niveau_0_25
+              : asTrimmedString(rec.niveau_0_25)) ||
+            "Insuffisant / très partiel",
           niveau_0_5:
-            asTrimmedString(rec.niveau_0_5) || "Partiellement adapté",
+            (existingMatch && isFilledCommDescriptor(existingMatch.niveau_0_5)
+              ? existingMatch.niveau_0_5
+              : asTrimmedString(rec.niveau_0_5)) || "Partiellement adapté",
           niveau_0_75:
-            asTrimmedString(rec.niveau_0_75) || "Globalement adapté",
-          niveau_1: asTrimmedString(rec.niveau_1) || "Parfaitement maîtrisé",
+            (existingMatch && isFilledCommDescriptor(existingMatch.niveau_0_75)
+              ? existingMatch.niveau_0_75
+              : asTrimmedString(rec.niveau_0_75)) || "Globalement adapté",
+          niveau_1:
+            (existingMatch && isFilledCommDescriptor(existingMatch.niveau_1)
+              ? existingMatch.niveau_1
+              : asTrimmedString(rec.niveau_1)) || "Parfaitement maîtrisé",
         };
       })
       .filter((item): item is StecosCommunicationItem => item !== null)
@@ -683,22 +839,60 @@ export function applyCompletionSectionToStation(
   proposal: EcosCompletionProposal
 ): StecosStation {
   if (sectionId === "communication" && proposal.communication_attitudes) {
-    const existingLabels = new Set(
-      station.grille_evaluation.communication_attitudes.map((c) =>
-        c.libelle.trim().toLowerCase()
-      )
-    );
-    const toAppend = proposal.communication_attitudes.filter(
-      (item) => !existingLabels.has(item.libelle.trim().toLowerCase())
-    );
+    const proposalByNorm = new Map<string, StecosCommunicationItem>();
+    proposal.communication_attitudes.forEach((item) => {
+      proposalByNorm.set(normalizeForCompare(item.libelle), item);
+    });
+
+    const consumedKeys = new Set<string>();
+
+    // 1. Conserve toutes les aptitudes existantes en ne complétant QUE leurs niveaux vides
+    const updatedExisting =
+      station.grille_evaluation.communication_attitudes.map((existing) => {
+        const normKey = normalizeForCompare(existing.libelle);
+        const match = proposalByNorm.get(normKey);
+        if (!match) return existing;
+        consumedKeys.add(normKey);
+        return {
+          ...existing,
+          niveau_0: isFilledCommDescriptor(existing.niveau_0)
+            ? existing.niveau_0
+            : match.niveau_0,
+          niveau_0_25: isFilledCommDescriptor(existing.niveau_0_25)
+            ? existing.niveau_0_25
+            : match.niveau_0_25,
+          niveau_0_5: isFilledCommDescriptor(existing.niveau_0_5)
+            ? existing.niveau_0_5
+            : match.niveau_0_5,
+          niveau_0_75: isFilledCommDescriptor(existing.niveau_0_75)
+            ? existing.niveau_0_75
+            : match.niveau_0_75,
+          niveau_1: isFilledCommDescriptor(existing.niveau_1)
+            ? existing.niveau_1
+            : match.niveau_1,
+        };
+      });
+
+    // 2. Ajoute les nouvelles aptitudes UNESS manquantes (sans dépasser 5 échelles au total)
+    const remainingSlots = Math.max(0, 5 - updatedExisting.length);
+    const toAppend = proposal.communication_attitudes
+      .filter((item) => {
+        const normKey = normalizeForCompare(item.libelle);
+        return (
+          !isGenericOrEmptyCommLabel(item.libelle) &&
+          !consumedKeys.has(normKey) &&
+          !updatedExisting.some(
+            (e) => normalizeForCompare(e.libelle) === normKey
+          )
+        );
+      })
+      .slice(0, remainingSlots);
+
     return {
       ...station,
       grille_evaluation: {
         ...station.grille_evaluation,
-        communication_attitudes: [
-          ...station.grille_evaluation.communication_attitudes,
-          ...toAppend,
-        ],
+        communication_attitudes: [...updatedExisting, ...toAppend],
       },
     };
   }
