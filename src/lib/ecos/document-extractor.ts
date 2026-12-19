@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  extractImagesFromZipBuffer,
+  type ExtractedRawImage,
+} from "@/lib/ecos/media-extractor";
+
 export type SupportedDocumentType = "pdf" | "docx" | "pptx";
 
 export interface DocumentExtractionResult {
@@ -10,6 +15,8 @@ export interface DocumentExtractionResult {
   unitCount: number; // nombre de pages (PDF), de diapos (PPTX) ou de paragraphes/lignes (DOCX)
   unitLabel: string;
   charCount: number;
+  /** Images embarquées détectées dans `word/media/` (.docx) ou `ppt/media/` (.pptx) */
+  extractedImages: ExtractedRawImage[];
 }
 
 export const MAX_RECOMMENDED_FILE_SIZE_MB = 25;
@@ -497,11 +504,15 @@ export async function extractDocumentTextLocally(
       unitCount: pages,
       unitLabel: pages > 1 ? "pages" : "page",
       charCount: text.length,
+      extractedImages: [],
     };
   }
 
   if (fileType === "docx") {
-    const { text, paragraphs } = await extractDocxText(arrayBuffer);
+    const [{ text, paragraphs }, extractedImages] = await Promise.all([
+      extractDocxText(arrayBuffer),
+      extractImagesFromZipBuffer(arrayBuffer, "docx"),
+    ]);
     if (!text.trim()) {
       throw new Error(
         "Le document Word (.docx) ne contient aucun texte exploitable."
@@ -515,10 +526,14 @@ export async function extractDocumentTextLocally(
       unitCount: paragraphs,
       unitLabel: paragraphs > 1 ? "lignes/blocs" : "bloc",
       charCount: text.length,
+      extractedImages,
     };
   }
 
-  const { text, slides } = await extractPptxText(arrayBuffer);
+  const [{ text, slides }, extractedImages] = await Promise.all([
+    extractPptxText(arrayBuffer),
+    extractImagesFromZipBuffer(arrayBuffer, "pptx"),
+  ]);
   if (!text.trim()) {
     throw new Error(
       "La présentation PowerPoint (.pptx) ne contient aucun texte exploitable."
@@ -532,5 +547,6 @@ export async function extractDocumentTextLocally(
     unitCount: slides,
     unitLabel: slides > 1 ? "diapositives" : "diapositive",
     charCount: text.length,
+    extractedImages,
   };
 }

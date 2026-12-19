@@ -11,8 +11,20 @@ export interface CompressedImageResult {
   height: number;
 }
 
+export interface ImageCompressionOptions {
+  /** Dimension maximale (largeur ou hauteur max en px). Défaut : 1920 px */
+  maxDimensionPx?: number;
+  /** Qualité WebP entre 0 et 1. Défaut : 0.8 */
+  quality?: number;
+  /** Nom de base optionnel pour le fichier WebP généré */
+  baseFileName?: string;
+}
+
 export const MAX_IMAGE_WIDTH_PX = 1920;
 export const WEBP_QUALITY = 0.8;
+/** Paramètres haute netteté pour les documents cliniques ECOS (bilans bio, ECG, imagerie) */
+export const ECOS_HIGH_SHARPNESS_MAX_PX = 2400;
+export const ECOS_HIGH_SHARPNESS_WEBP_QUALITY = 0.92;
 
 export function formatFileSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "0 o";
@@ -38,9 +50,9 @@ export function slugifyFileName(name: string): string {
   return clean || "examen-clinique";
 }
 
-function loadImageElement(file: File): Promise<HTMLImageElement> {
+function loadImageElement(source: Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
-    const objectUrl = URL.createObjectURL(file);
+    const objectUrl = URL.createObjectURL(source);
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
@@ -56,16 +68,22 @@ function loadImageElement(file: File): Promise<HTMLImageElement> {
 
 /**
  * Compresse automatiquement une image médicale côté client via HTML Canvas
- * en format WebP (largeur max 1920 px, qualité 80 %) sans perte diagnostique visible.
+ * en format WebP sans perte diagnostique visible.
+ * Par défaut : 1920 px max, qualité 0.80.
+ * Pour les documents cliniques extraits d'ECOS : 2400 px max, qualité 0.92.
  */
 export async function compressMedicalImageToWebp(
-  file: File
+  file: File | Blob,
+  options?: ImageCompressionOptions
 ): Promise<CompressedImageResult> {
-  if (!file.type.startsWith("image/")) {
+  if (file.type && !file.type.startsWith("image/")) {
     throw new Error(
       "Veuillez sélectionner une image (PNG, JPG, JPEG, WebP, BMP)."
     );
   }
+
+  const maxDim = options?.maxDimensionPx ?? MAX_IMAGE_WIDTH_PX;
+  const quality = options?.quality ?? WEBP_QUALITY;
 
   const img = await loadImageElement(file);
   const srcWidth = img.naturalWidth || img.width;
@@ -75,8 +93,8 @@ export async function compressMedicalImageToWebp(
     throw new Error("Dimensions de l'image invalides.");
   }
 
-  const scale =
-    srcWidth > MAX_IMAGE_WIDTH_PX ? MAX_IMAGE_WIDTH_PX / srcWidth : 1;
+  const longestSide = Math.max(srcWidth, srcHeight);
+  const scale = longestSide > maxDim ? maxDim / longestSide : 1;
   const targetWidth = Math.max(1, Math.round(srcWidth * scale));
   const targetHeight = Math.max(1, Math.round(srcHeight * scale));
 
@@ -103,7 +121,7 @@ export async function compressMedicalImageToWebp(
         resolve(result);
       },
       "image/webp",
-      WEBP_QUALITY
+      quality
     );
   });
 
@@ -121,7 +139,10 @@ export async function compressMedicalImageToWebp(
       : 0;
 
   const previewUrl = URL.createObjectURL(blob);
-  const webpFileName = `${slugifyFileName(file.name)}-${Date.now()}.webp`;
+  const fallbackName =
+    options?.baseFileName ||
+    (file instanceof File ? file.name : "document-clinique");
+  const webpFileName = `${slugifyFileName(fallbackName)}-${Date.now()}.webp`;
 
   return {
     blob,

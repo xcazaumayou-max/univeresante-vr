@@ -13,6 +13,7 @@ import {
   Folder,
   Glasses,
   GraduationCap,
+  Image as ImageIcon,
   Layers,
   ListChecks,
   Loader2,
@@ -34,6 +35,7 @@ import {
   type StecosStation,
 } from "@/lib/ecos/stecos-generator";
 import { exportStationWithMediaToDocx } from "@/lib/ecos/docx-client";
+import { EcosLinkedMediaGallery } from "@/components/ecos/EcosLinkedMediaGallery";
 import { cn } from "@/lib/utils";
 
 type ViewerTab = "candidat" | "patient" | "grille" | "docimologie";
@@ -70,6 +72,7 @@ export function EcosCaseViewerModal({
   const [copied, setCopied] = useState(false);
   const [exportingDocx, setExportingDocx] = useState(false);
   const [docxExported, setDocxExported] = useState(false);
+  const [linkedMediaCount, setLinkedMediaCount] = useState(0);
 
   // Réinitialise l'onglet à chaque ouverture d'un nouveau cas ECOS
   useEffect(() => {
@@ -77,6 +80,7 @@ export function EcosCaseViewerModal({
       setActiveTab("candidat");
       setCopied(false);
       setDocxExported(false);
+      setLinkedMediaCount(0);
     }
   }, [ecosCase]);
 
@@ -322,6 +326,12 @@ export function EcosCaseViewerModal({
                 Compatible VR
               </span>
             )}
+            {linkedMediaCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[#EEF9FE] px-2.5 py-0.5 text-[11px] font-semibold text-[#0369A1] ring-1 ring-[#00A3E0]/30">
+                <ImageIcon className="h-3 w-3 text-[#00A3E0]" />
+                {linkedMediaCount} image{linkedMediaCount > 1 ? "s" : ""}
+              </span>
+            )}
           </div>
 
           <h2
@@ -388,6 +398,14 @@ export function EcosCaseViewerModal({
 
         {/* Contenu défilant détaillé */}
         <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6 space-y-5">
+          {/* Images cliniques associées à la fiche ECOS (lightbox plein écran + téléchargement) */}
+          <EcosLinkedMediaGallery
+            ecosCaseId={ecosCase.id}
+            readOnly
+            compact
+            onCountChange={setLinkedMediaCount}
+          />
+
           {stecosStation ? (
             <>
               {/* VUE STECOS COMPLÈTE */}

@@ -54,7 +54,10 @@ import {
 } from "@/lib/ecos/stecos-completer";
 import { AiFallbackNotice } from "@/components/ai/AiFallbackNotice";
 import { EcosCompletionAssistant } from "@/components/ecos/EcosCompletionAssistant";
+import { EcosExtractedImagesPanel } from "@/components/ecos/EcosExtractedImagesPanel";
+import { EcosLinkedMediaGallery } from "@/components/ecos/EcosLinkedMediaGallery";
 import { ReorderControls } from "@/components/ecos/ReorderControls";
+import type { PendingEcosMediaDraft } from "@/lib/ecos/media-extractor";
 import { cn } from "@/lib/utils";
 
 type StecosTab = "informations" | "synopsis" | "grille";
@@ -66,6 +69,13 @@ interface StecosStationEditorProps {
   readOnly?: boolean;
   creatingVr?: boolean;
   closeLabel?: string;
+  /** Images extraites du document ou ajoutées manuellement en attente d'enregistrement */
+  pendingImages?: PendingEcosMediaDraft[];
+  /** Dossiers / catégories disponibles dans la Médiathèque Clinique */
+  availableMediaFolders?: string[];
+  onChangePendingImages?: (next: PendingEcosMediaDraft[]) => void;
+  /** Compteur permettant de rafraîchir la galerie des images liées après upload */
+  linkedMediaRefreshKey?: number;
   onChange: (next: StecosStation) => void;
   onSaveToDatabase: () => Promise<void>;
   onCreateVrScenario?: () => Promise<void>;
@@ -93,6 +103,10 @@ export function StecosStationEditor({
   readOnly = false,
   creatingVr = false,
   closeLabel,
+  pendingImages,
+  availableMediaFolders,
+  onChangePendingImages,
+  linkedMediaRefreshKey = 0,
   onChange,
   onSaveToDatabase,
   onCreateVrScenario,
@@ -813,6 +827,30 @@ export function StecosStationEditor({
           onApplyStation={handleApplyCompletion}
           onNavigateTab={(tab) => setActiveTab(tab)}
         />
+      )}
+
+      {/* Images détectées dans le document (.docx / .pptx) ou ajout manuel (éditeurs) */}
+      {!readOnly && onChangePendingImages && (
+        <div className="border-b border-[#E2E8F0] bg-[#F8FAFC]/50 px-5 py-4 sm:px-6">
+          <EcosExtractedImagesPanel
+            images={pendingImages ?? []}
+            availableFolders={availableMediaFolders ?? []}
+            stationTitle={info.titre_station}
+            disabled={saving}
+            onChange={onChangePendingImages}
+          />
+        </div>
+      )}
+
+      {/* Galerie des iconographies & documents cliniques déjà associés à cette fiche ECOS */}
+      {station.savedCaseId && (
+        <div className="border-b border-[#E2E8F0] bg-[#F8FAFC]/40 px-5 py-4 sm:px-6">
+          <EcosLinkedMediaGallery
+            ecosCaseId={station.savedCaseId}
+            refreshKey={linkedMediaRefreshKey}
+            readOnly={readOnly}
+          />
+        </div>
       )}
 
       {/* Onglets internes : Informations & Liens / Synopsis / Grille d'évaluation */}

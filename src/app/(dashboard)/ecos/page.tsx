@@ -30,6 +30,16 @@ import {
   type DocumentExtractionResult,
 } from "@/lib/ecos/document-extractor";
 import {
+  createPendingMediaDraftsFromExtracted,
+  validateSelectedMediaDrafts,
+  type PendingEcosMediaDraft,
+} from "@/lib/ecos/media-extractor";
+import {
+  fetchMediathequeFolders,
+  uploadAndLinkSelectedEcosImages,
+} from "@/lib/ecos/ecos-media-service";
+import { CLINICAL_MEDIA_MODALITIES } from "@/types/database";
+import {
   analyzeEcosWithAi,
   createDemoMultiEcosStations,
   ECOS_GEMINI_PRIMARY_MODEL,
@@ -152,6 +162,18 @@ export default function EcosPage() {
   );
   const [isBatchReviewSession, setIsBatchReviewSession] = useState(false);
 
+  // Images extraites du document (.docx/.pptx) ou ajoutées manuellement + dossiers Médiathèque
+  const [mediathequeFolders, setMediathequeFolders] = useState<string[]>([
+    ...CLINICAL_MEDIA_MODALITIES,
+  ]);
+  const [pendingImportImages, setPendingImportImages] = useState<
+    PendingEcosMediaDraft[]
+  >([]);
+  const [pendingGeneratedImages, setPendingGeneratedImages] = useState<
+    PendingEcosMediaDraft[]
+  >([]);
+  const [linkedMediaRefreshKey, setLinkedMediaRefreshKey] = useState(0);
+
   const [savingCase, setSavingCase] = useState(false);
   const [savingBatch, setSavingBatch] = useState(false);
   const [creatingVr, setCreatingVr] = useState(false);
@@ -243,6 +265,7 @@ export default function EcosPage() {
 
   useEffect(() => {
     void fetchCases();
+    void fetchMediathequeFolders().then(setMediathequeFolders);
 
     if (isPreviewMode || !supabaseConfigured) return;
     const supabase = createClient();
@@ -263,6 +286,36 @@ export default function EcosPage() {
       void supabase.removeChannel(channel);
     };
   }, [fetchCases, isPreviewMode, supabaseConfigured]);
+
+  const replacePendingImportImages = useCallback(
+    (next: PendingEcosMediaDraft[]) => {
+      setPendingImportImages((prev) => {
+        const nextIds = new Set(next.map((item) => item.id));
+        prev.forEach((item) => {
+          if (!nextIds.has(item.id)) {
+            URL.revokeObjectURL(item.previewUrl);
+          }
+        });
+        return next;
+      });
+    },
+    []
+  );
+
+  const replacePendingGeneratedImages = useCallback(
+    (next: PendingEcosMediaDraft[]) => {
+      setPendingGeneratedImages((prev) => {
+        const nextIds = new Set(next.map((item) => item.id));
+        prev.forEach((item) => {
+          if (!nextIds.has(item.id)) {
+            URL.revokeObjectURL(item.previewUrl);
+          }
+        });
+        return next;
+      });
+    },
+    []
+  );
 
   const openAnalyzedStations = (nextStations: StecosStation[]) => {
     setImportedStations(nextStations);
@@ -286,10 +339,11 @@ export default function EcosPage() {
     setAnalysisError(null);
     setCreatedVrLink(null);
     setExtractionInfo(null);
+    replacePendingImportImages([]);
     setAnalysisStage("extracting");
 
     try {
-      // Étape 1 : Extraction locale 100 % navigateur (tableaux conservés avec séparateur |)
+      // Étape 1 : Extraction locale 100 % navigateur (tableaux | + images word/media ou ppt/media)
       const extracted = await extractDocumentTextLocally(file);
       setExtractionInfo(extracted);
 
@@ -306,14 +360,34 @@ export default function EcosPage() {
         model: geminiSettings.model ?? ECOS_GEMINI_PRIMARY_MODEL,
       });
 
-      // Étape 3 : 1 ou plusieurs stations ECOS complètes prêtes à relire !
+      // Étape 3 : Prépare les vignettes d'images extraites (décochées par défaut)
+      const freshFolders = await fetchMediathequeFolders();
+      setMediathequeFolders(freshFolders);
+      if (extracted.extractedImages.length > 0) {
+        const drafts = createPendingMediaDraftsFromExtracted(
+          extracted.extractedImages,
+          {
+            stationTitle: results[0]?.informations_et_liens.titre_station,
+            defaultFolder: freshFolders[0] ?? "Biologie",
+          }
+        );
+        replacePendingImportImages(drafts);
+      }
+
+      // Étape 4 : 1 ou plusieurs stations ECOS complètes prêtes à relire !
       setLastAnalysisAiMeta(aiMeta);
       openAnalyzedStations(results);
+      const imgSuffix =
+        extracted.extractedImages.length > 0
+          ? ` · ${extracted.extractedImages.length} image${
+              extracted.extractedImages.length > 1 ? "s" : ""
+            } détectée${extracted.extractedImages.length > 1 ? "s" : ""} (à sélectionner)`
+          : "";
       showToast(
         "success",
         `${results.length} station${results.length > 1 ? "s" : ""} ECOS extraite${
           results.length > 1 ? "s" : ""
-        } depuis ${extracted.fileName} — dossier « ${importFolder} » (${formatAiModelBadge(aiMeta)}).`
+        } depuis ${extracted.fileName} — dossier « ${importFolder} »${imgSuffix} (${formatAiModelBadge(aiMeta)}).`
       );
     } catch (err) {
       setAnalysisStage("idle");
@@ -336,6 +410,7 @@ export default function EcosPage() {
     }
     setAnalysisError(null);
     setCreatedVrLink(null);
+    replacePendingImportImages([]);
     setExtractionInfo({
       text: rawText,
       fileType: "docx",
@@ -344,6 +419,7 @@ export default function EcosPage() {
       unitCount: 1,
       unitLabel: "extrait",
       charCount: rawText.length,
+      extractedImages: [],
     });
     setAnalysisStage("analyzing");
     setLastAnalysisAiMeta(null);
@@ -386,6 +462,7 @@ export default function EcosPage() {
     setAnalysisError(null);
     setCreatedVrLink(null);
     setExtractionInfo(null);
+    replacePendingImportImages([]);
     const demoStations = createDemoMultiEcosStations(targetFolder);
     openAnalyzedStations(demoStations);
     showToast(
@@ -535,6 +612,47 @@ export default function EcosPage() {
     setSelectedStationKeys(allChecked ? new Set() : new Set(allKeys));
   };
 
+  // Traite et associe uniquement les images cochées (compression WebP 2400px / 0.92 + Médiathèque + ecos_media_links)
+  const syncCheckedImagesForCase = async (params: {
+    ecosCaseId: string;
+    station: StecosStation;
+    matchedSddId: string | null;
+    drafts: PendingEcosMediaDraft[];
+    replaceDrafts: (next: PendingEcosMediaDraft[]) => void;
+  }): Promise<{ uploadedCount: number; warnings: string[] }> => {
+    const selected = params.drafts.filter((d) => d.selected);
+    if (selected.length === 0) {
+      return { uploadedCount: 0, warnings: [] };
+    }
+
+    const info = params.station.informations_et_liens;
+    const res = await uploadAndLinkSelectedEcosImages({
+      ecosCaseId: params.ecosCaseId,
+      selectedImages: selected,
+      specialty: info.specialite || "Médecine Générale",
+      sddNumber: info.sdd_numero > 0 ? info.sdd_numero : null,
+      sddCode: info.sdd_code || (info.sdd_numero > 0 ? formatSddCode(info.sdd_numero) : null),
+      sddTitle: info.sdd_intitule || null,
+      sddId: params.matchedSddId,
+      userId: user?.id ?? null,
+      creatorName: currentCreatorName,
+      isPreviewMode,
+      supabaseConfigured,
+    });
+
+    if (res.uploadedDraftIds.length > 0) {
+      const doneSet = new Set(res.uploadedDraftIds);
+      params.replaceDrafts(params.drafts.filter((d) => !doneSet.has(d.id)));
+      setLinkedMediaRefreshKey((k) => k + 1);
+      void fetchMediathequeFolders().then(setMediathequeFolders);
+    }
+
+    return {
+      uploadedCount: res.uploaded.length,
+      warnings: res.warnings,
+    };
+  };
+
   // Enregistrement EN LOT (batch insert) de toutes les stations sélectionnées dans `public.ecos_cases`
   const handleBatchSaveSelected = async () => {
     if (!isAdmin) return;
@@ -548,6 +666,12 @@ export default function EcosPage() {
 
     if (selectedEntries.length === 0) {
       showToast("error", "Sélectionnez au moins une station ECOS à enregistrer.");
+      return;
+    }
+
+    const mediaValidation = validateSelectedMediaDrafts(pendingImportImages);
+    if (!mediaValidation.valid) {
+      showToast("error", mediaValidation.error);
       return;
     }
 
@@ -738,11 +862,43 @@ export default function EcosPage() {
         return [...fresh, ...refreshed];
       });
 
+      // Associe les éventuelles images cochées à la station active (ou première station sauvegardée)
+      let mediaSuffix = "";
+      if (mediaValidation.selected.length > 0) {
+        const activeEntry =
+          selectedEntries.find((e) => e.idx === activeStationIndex) ??
+          selectedEntries[0];
+        const targetCaseId =
+          activeEntry.station.savedCaseId ??
+          insertedIdByIdx.get(activeEntry.idx) ??
+          null;
+        if (targetCaseId) {
+          const sddNum = activeEntry.station.informations_et_liens.sdd_numero;
+          const mediaRes = await syncCheckedImagesForCase({
+            ecosCaseId: targetCaseId,
+            station: activeEntry.station,
+            matchedSddId:
+              sddNum > 0 ? sddIdByNumber.get(sddNum) ?? null : null,
+            drafts: pendingImportImages,
+            replaceDrafts: replacePendingImportImages,
+          });
+          if (mediaRes.uploadedCount > 0) {
+            mediaSuffix = ` + ${mediaRes.uploadedCount} image${
+              mediaRes.uploadedCount > 1 ? "s" : ""
+            } ajoutée${mediaRes.uploadedCount > 1 ? "s" : ""} à la Médiathèque`;
+          }
+          if (mediaRes.warnings.length > 0) {
+            showToast("error", mediaRes.warnings[0]);
+            return;
+          }
+        }
+      }
+
       showToast(
         "success",
         `${selectedEntries.length} station${
           selectedEntries.length > 1 ? "s" : ""
-        } ECOS enregistrée${selectedEntries.length > 1 ? "s" : ""} dans la Base ECOS !`
+        } ECOS enregistrée${selectedEntries.length > 1 ? "s" : ""} dans la Base ECOS${mediaSuffix} !`
       );
     } finally {
       setSavingBatch(false);
@@ -752,6 +908,13 @@ export default function EcosPage() {
   // Sauvegarde individuelle de la station active dans `public.ecos_cases`
   const handleSaveSingleActive = async () => {
     if (!isAdmin || !activeImportedStation) return;
+
+    const mediaValidation = validateSelectedMediaDrafts(pendingImportImages);
+    if (!mediaValidation.valid) {
+      showToast("error", mediaValidation.error);
+      return;
+    }
+
     setSavingCase(true);
 
     try {
@@ -765,7 +928,9 @@ export default function EcosPage() {
           matchedSddId: null,
         });
 
-        if (activeImportedStation.savedCaseId) {
+        let previewCaseId = activeImportedStation.savedCaseId ?? "";
+        const wasUpdate = Boolean(activeImportedStation.savedCaseId);
+        if (wasUpdate) {
           setCases((prev) =>
             prev.map((c) =>
               c.id === activeImportedStation.savedCaseId
@@ -773,28 +938,36 @@ export default function EcosPage() {
                 : c
             )
           );
-          showToast(
-            "success",
-            `Fiche ECOS mise à jour dans « ${targetFolder} » (aperçu local).`
-          );
         } else {
-          const id = `preview-ecos-${Date.now()}`;
+          previewCaseId = `preview-ecos-${Date.now()}`;
           const created = {
             ...payload,
-            id,
+            id: previewCaseId,
             created_at: now,
             updated_at: now,
           } as EcosCase;
           setCases((prev) => [created, ...prev]);
           handleUpdateActiveImportedStation({
             ...activeImportedStation,
-            savedCaseId: id,
+            savedCaseId: previewCaseId,
           });
-          showToast(
-            "success",
-            `Fiche ECOS enregistrée dans « ${targetFolder} » (aperçu local).`
-          );
         }
+
+        const mediaRes = await syncCheckedImagesForCase({
+          ecosCaseId: previewCaseId,
+          station: activeImportedStation,
+          matchedSddId: null,
+          drafts: pendingImportImages,
+          replaceDrafts: replacePendingImportImages,
+        });
+        const imgPart =
+          mediaRes.uploadedCount > 0
+            ? ` + ${mediaRes.uploadedCount} image${mediaRes.uploadedCount > 1 ? "s" : ""} WebP`
+            : "";
+        showToast(
+          "success",
+          `Fiche ECOS ${wasUpdate ? "mise à jour" : "enregistrée"} dans « ${targetFolder} »${imgPart} (aperçu local).`
+        );
         return;
       }
 
@@ -852,9 +1025,25 @@ export default function EcosPage() {
             prev.map((c) => (c.id === updated.id ? updated : c))
           );
         }
+
+        const mediaRes = await syncCheckedImagesForCase({
+          ecosCaseId: activeImportedStation.savedCaseId,
+          station: activeImportedStation,
+          matchedSddId,
+          drafts: pendingImportImages,
+          replaceDrafts: replacePendingImportImages,
+        });
+        if (mediaRes.warnings.length > 0) {
+          showToast("error", mediaRes.warnings[0]);
+          return;
+        }
+        const imgPart =
+          mediaRes.uploadedCount > 0
+            ? ` + ${mediaRes.uploadedCount} image${mediaRes.uploadedCount > 1 ? "s" : ""} classée${mediaRes.uploadedCount > 1 ? "s" : ""} dans la Médiathèque`
+            : "";
         showToast(
           "success",
-          `Fiche ECOS mise à jour dans « ${payload.folder} ».`
+          `Fiche ECOS mise à jour dans « ${payload.folder} »${imgPart}.`
         );
       } else {
         let insertRes = await supabase
@@ -881,17 +1070,38 @@ export default function EcosPage() {
           return;
         }
 
+        let createdId: string | null = null;
         if (data) {
           const created = data as EcosCase;
+          createdId = created.id;
           setCases((prev) => [created, ...prev]);
           handleUpdateActiveImportedStation({
             ...activeImportedStation,
             savedCaseId: created.id,
           });
         }
+
+        let imgPart = "";
+        if (createdId) {
+          const mediaRes = await syncCheckedImagesForCase({
+            ecosCaseId: createdId,
+            station: activeImportedStation,
+            matchedSddId,
+            drafts: pendingImportImages,
+            replaceDrafts: replacePendingImportImages,
+          });
+          if (mediaRes.warnings.length > 0) {
+            showToast("error", mediaRes.warnings[0]);
+            return;
+          }
+          if (mediaRes.uploadedCount > 0) {
+            imgPart = ` + ${mediaRes.uploadedCount} image${mediaRes.uploadedCount > 1 ? "s" : ""} classée${mediaRes.uploadedCount > 1 ? "s" : ""} dans la Médiathèque`;
+          }
+        }
+
         showToast(
           "success",
-          `Fiche ECOS enregistrée dans « ${payload.folder} » !`
+          `Fiche ECOS enregistrée dans « ${payload.folder} »${imgPart} !`
         );
       }
     } finally {
@@ -1133,6 +1343,7 @@ export default function EcosPage() {
     setIsBatchReviewSession(false);
     setAnalysisStage("idle");
     setCreatedVrLink(null);
+    replacePendingImportImages([]);
   };
 
   // Génération IA STECOS (gemini-3.5-flash-lite, prompt système caché)
@@ -1182,6 +1393,13 @@ export default function EcosPage() {
   // Sauvegarde d'une station STECOS générée dans `public.ecos_cases`
   const handleSaveStecosStation = async () => {
     if (!isAdmin || !generatedStation) return;
+
+    const mediaValidation = validateSelectedMediaDrafts(pendingGeneratedImages);
+    if (!mediaValidation.valid) {
+      showToast("error", mediaValidation.error);
+      return;
+    }
+
     setSavingGeneratedStation(true);
 
     try {
@@ -1211,7 +1429,21 @@ export default function EcosPage() {
         setGeneratedStation((prev) =>
           prev ? { ...prev, savedCaseId: localId } : prev
         );
-        showToast("success", "Station STECOS enregistrée (aperçu local).");
+        const mediaRes = await syncCheckedImagesForCase({
+          ecosCaseId: localId,
+          station: generatedStation,
+          matchedSddId: null,
+          drafts: pendingGeneratedImages,
+          replaceDrafts: replacePendingGeneratedImages,
+        });
+        const imgPart =
+          mediaRes.uploadedCount > 0
+            ? ` + ${mediaRes.uploadedCount} image${mediaRes.uploadedCount > 1 ? "s" : ""} WebP`
+            : "";
+        showToast(
+          "success",
+          `Station STECOS enregistrée${imgPart} (aperçu local).`
+        );
         return;
       }
 
@@ -1266,9 +1498,25 @@ export default function EcosPage() {
             prev.map((c) => (c.id === updated.id ? updated : c))
           );
         }
+
+        const mediaRes = await syncCheckedImagesForCase({
+          ecosCaseId: generatedStation.savedCaseId,
+          station: generatedStation,
+          matchedSddId,
+          drafts: pendingGeneratedImages,
+          replaceDrafts: replacePendingGeneratedImages,
+        });
+        if (mediaRes.warnings.length > 0) {
+          showToast("error", mediaRes.warnings[0]);
+          return;
+        }
+        const imgPart =
+          mediaRes.uploadedCount > 0
+            ? ` + ${mediaRes.uploadedCount} image${mediaRes.uploadedCount > 1 ? "s" : ""} classée${mediaRes.uploadedCount > 1 ? "s" : ""} dans la Médiathèque`
+            : "";
         showToast(
           "success",
-          `Station ECOS mise à jour dans « ${payload.folder} » !`
+          `Station ECOS mise à jour dans « ${payload.folder} »${imgPart} !`
         );
       } else {
         let insertRes = await supabase
@@ -1295,16 +1543,37 @@ export default function EcosPage() {
           return;
         }
 
+        let createdId: string | null = null;
         if (data) {
           const created = data as EcosCase;
+          createdId = created.id;
           setCases((prev) => [created, ...prev]);
           setGeneratedStation((prev) =>
             prev ? { ...prev, savedCaseId: created.id } : prev
           );
         }
+
+        let imgPart = "";
+        if (createdId) {
+          const mediaRes = await syncCheckedImagesForCase({
+            ecosCaseId: createdId,
+            station: generatedStation,
+            matchedSddId,
+            drafts: pendingGeneratedImages,
+            replaceDrafts: replacePendingGeneratedImages,
+          });
+          if (mediaRes.warnings.length > 0) {
+            showToast("error", mediaRes.warnings[0]);
+            return;
+          }
+          if (mediaRes.uploadedCount > 0) {
+            imgPart = ` + ${mediaRes.uploadedCount} image${mediaRes.uploadedCount > 1 ? "s" : ""} classée${mediaRes.uploadedCount > 1 ? "s" : ""} dans la Médiathèque`;
+          }
+        }
+
         showToast(
           "success",
-          `Station ECOS enregistrée dans « ${payload.folder} » !`
+          `Station ECOS enregistrée dans « ${payload.folder} »${imgPart} !`
         );
       }
     } finally {
@@ -1414,11 +1683,16 @@ export default function EcosPage() {
             <StecosStationEditor
               station={generatedStation}
               saving={savingGeneratedStation}
+              pendingImages={pendingGeneratedImages}
+              availableMediaFolders={mediathequeFolders}
+              onChangePendingImages={replacePendingGeneratedImages}
+              linkedMediaRefreshKey={linkedMediaRefreshKey}
               onChange={setGeneratedStation}
               onSaveToDatabase={handleSaveStecosStation}
               onClose={() => {
                 setGeneratedStation(null);
                 setGenerationError(null);
+                replacePendingGeneratedImages([]);
               }}
             />
           )}
@@ -1528,6 +1802,10 @@ export default function EcosPage() {
           readOnly={!isAdmin}
           creatingVr={creatingVr}
           closeLabel={activeImportedStation.savedCaseId ? "Fermer" : "Annuler / Réinitialiser"}
+          pendingImages={pendingImportImages}
+          availableMediaFolders={mediathequeFolders}
+          onChangePendingImages={isAdmin ? replacePendingImportImages : undefined}
+          linkedMediaRefreshKey={linkedMediaRefreshKey}
           onChange={handleUpdateActiveImportedStation}
           onSaveToDatabase={handleSaveSingleActive}
           onCreateVrScenario={isAdmin ? handleCreateVrScenario : undefined}
@@ -1558,6 +1836,7 @@ export default function EcosPage() {
         }
         onOpenCase={(ecosCase) => {
           const unified = ecosCaseToStecosStation(ecosCase);
+          replacePendingImportImages([]);
           setWorkspaceTab("import");
           setImportedStations([unified]);
           setActiveStationIndex(0);
